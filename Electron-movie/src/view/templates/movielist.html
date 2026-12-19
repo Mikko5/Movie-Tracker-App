@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://tmdb-proxy.movie-feed.workers.dev https://api.themoviedb.org;">
     <title>My Movie Tracker</title>
     <link rel="stylesheet" href="../styles/style.css">
 </head>
@@ -333,14 +334,6 @@
         </div>
     </div>
 
-    <script>
-        window.addEventListener('error', (e) => {
-            console.error('[UNCAUGHT RENDERER ERROR]', e.message, 'at', e.filename, ':', e.lineno);
-        });
-        window.addEventListener('unhandledrejection', (e) => {
-            console.error('[UNHANDLED RENDERER REJECTION]', e.reason ? (e.reason.stack || e.reason) : e);
-        });
-    </script>
     <script type="module" src="../../app.js"></script>
 </body>
 

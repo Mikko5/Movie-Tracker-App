@@ -154,6 +154,40 @@ describe('MovieListView', () => {
 
             expect(window.scrollTo).not.toHaveBeenCalled();
         });
+
+        test('renders HTML-like movie titles as literal text without injecting DOM nodes', () => {
+            const payload = '<img src=x onerror="window.__xss=1"> "Quotes" & <script>alert(1)</script>';
+            MovieListView.renderMovies([
+                { title: payload, entryId: 'xss1', userRating: 4, watchDate: '2024-01-01', poster_path: '/p.jpg' }
+            ]);
+
+            const titleEl = movieListContainer.querySelector('.movie-card-title');
+            expect(titleEl.textContent).toBe(payload);
+            expect(titleEl.querySelector('img')).toBeNull();
+            expect(titleEl.querySelector('script')).toBeNull();
+        });
+
+        test('supports both full https customPoster URLs and relative TMDB poster paths', () => {
+            MovieListView.renderMovies([
+                {
+                    title: 'Custom URL Movie',
+                    entryId: 'c1',
+                    userRating: 4,
+                    watchDate: '2024-01-01',
+                    customPoster: 'https://example.com/my-poster.jpg',
+                    poster_path: '/tmdb.jpg'
+                }
+            ]);
+
+            expect(UIHelpers.createPosterImage).toHaveBeenCalledWith(
+                [
+                    'https://example.com/my-poster.jpg',
+                    'https://image.tmdb.org/t/p/w342/tmdb.jpg',
+                    'https://placehold.co/300x450/303030/dcdcdc?text=Custom%20URL%20Movie'
+                ],
+                'Poster for Custom URL Movie'
+            );
+        });
     });
 
     describe('renderSearchResults', () => {
@@ -190,6 +224,20 @@ describe('MovieListView', () => {
             const addBtn = searchResultsContainer.querySelector('.add-btn');
             expect(addBtn).not.toBeNull();
             expect(addBtn.dataset.tmdbId).toBe('123');
+        });
+
+        test('renders HTML-like search result titles safely without inline onerror attributes', () => {
+            const payload = 'Bad\'"><img src=x onerror="window.__xss=1">';
+            MovieListView.renderSearchResults([
+                { id: 456, title: payload, release_date: '2024-01-01', poster_path: '/m.jpg' }
+            ], 'bad');
+
+            const titleEl = searchResultsContainer.querySelector('.result-info h4');
+            const imgEl = searchResultsContainer.querySelector('img');
+            expect(titleEl.textContent).toBe(payload);
+            expect(titleEl.querySelector('img')).toBeNull();
+            expect(imgEl.getAttribute('onerror')).toBeNull();
+            expect(UIHelpers.createPosterImage).toHaveBeenCalled();
         });
     });
 

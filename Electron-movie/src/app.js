@@ -172,6 +172,14 @@ const initApp = async () => {
     LetterboxdController.startBackgroundEnrichment();
 };
 
+// Global renderer error logging (moved out of inline HTML script for strict CSP)
+window.addEventListener('error', (e) => {
+    console.error('[UNCAUGHT RENDERER ERROR]', e.message, 'at', e.filename, ':', e.lineno);
+});
+window.addEventListener('unhandledrejection', (e) => {
+    console.error('[UNHANDLED RENDERER REJECTION]', e.reason ? (e.reason.stack || e.reason) : e);
+});
+
 // Initialize when DOM is ready (safely handle deferred ES module loading)
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);

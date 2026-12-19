@@ -133,31 +133,56 @@ export const renderMovies = (movies, options = {}) => {
         movieCard.classList.add('movie-card');
         movieCard.dataset.entryId = movie.entryId;
 
-        const ratingHtml = movie.userRating
-            ? `<div class="rating-stars-card">${renderStarsHtml(movie.userRating, true)}</div>`
-            : '<div class="rating-stars-card" style="height: 1.2rem;"></div>';
         const watchDate = movie.watchDate ? formatDateDMY(movie.watchDate) : 'N/A';
         const releaseYear = movie.release_date ? movie.release_date.substring(0, 4) : 'N/A';
 
-        // Build URLs
-        const customPosterUrl = movie.customPoster ? `${MOVIE_LIST_IMAGE_BASE_URL}${movie.customPoster}` : null;
-        const originalPosterUrl = movie.poster_path ? `${MOVIE_LIST_IMAGE_BASE_URL}${movie.poster_path}` : null;
-        const placeholderUrl = `${PLACEHOLDER_BASE_URL}/300x450/303030/dcdcdc?text=${encodeURIComponent(movie.title)}`;
+        // Build URLs (support both full https:// URLs and TMDB relative paths)
+        const resolvePosterUrl = (poster) => {
+            if (!poster) return null;
+            if (/^https?:\/\//i.test(poster)) return poster;
+            return `${MOVIE_LIST_IMAGE_BASE_URL}${poster}`;
+        };
+        const customPosterUrl = resolvePosterUrl(movie.customPoster);
+        const originalPosterUrl = resolvePosterUrl(movie.poster_path);
+        const placeholderUrl = `${PLACEHOLDER_BASE_URL}/300x450/303030/dcdcdc?text=${encodeURIComponent(movie.title || '')}`;
 
         const posterUrls = [customPosterUrl, originalPosterUrl, placeholderUrl].filter(Boolean);
-        const img = createPosterImage(posterUrls, `Poster for ${movie.title}`);
+        const img = createPosterImage(posterUrls, `Poster for ${movie.title || ''}`);
 
-        movieCard.innerHTML = `
-            <div class="movie-info">
-                <h3 class="movie-card-title">${movie.title}</h3>
-                <p class="movie-card-year">${releaseYear}</p>
-                <div class="movie-card-details">
-                    <span class="movie-card-date">${watchDate}</span>
-                    ${ratingHtml}
-                </div>
-            </div>
-        `;
-        movieCard.prepend(img);
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'movie-info';
+
+        const titleEl = document.createElement('h3');
+        titleEl.className = 'movie-card-title';
+        titleEl.textContent = movie.title || '';
+
+        const yearEl = document.createElement('p');
+        yearEl.className = 'movie-card-year';
+        yearEl.textContent = releaseYear;
+
+        const detailsDiv = document.createElement('div');
+        detailsDiv.className = 'movie-card-details';
+
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'movie-card-date';
+        dateSpan.textContent = watchDate;
+
+        const ratingDiv = document.createElement('div');
+        ratingDiv.className = 'rating-stars-card';
+        if (movie.userRating) {
+            ratingDiv.innerHTML = renderStarsHtml(movie.userRating, true);
+        } else {
+            ratingDiv.style.height = '1.2rem';
+        }
+
+        detailsDiv.appendChild(dateSpan);
+        detailsDiv.appendChild(ratingDiv);
+        infoDiv.appendChild(titleEl);
+        infoDiv.appendChild(yearEl);
+        infoDiv.appendChild(detailsDiv);
+
+        movieCard.appendChild(img);
+        movieCard.appendChild(infoDiv);
 
         fragment.appendChild(movieCard);
     });
@@ -213,18 +238,33 @@ export const renderSearchResults = (results, searchValue = '') => {
     results.forEach(movie => {
         const resultItem = document.createElement('li');
         resultItem.classList.add('search-result-item');
-        const posterUrl = movie.poster_path
-            ? `${SEARCH_IMAGE_BASE_URL}${movie.poster_path}`
-            : `${PLACEHOLDER_BASE_URL}/92x138/303030/dcdcdc?text=${encodeURIComponent(movie.title)}`;
+        const placeholderUrl = `${PLACEHOLDER_BASE_URL}/92x138/303030/dcdcdc?text=${encodeURIComponent(movie.title || '')}`;
+        const posterUrls = movie.poster_path
+            ? [`${SEARCH_IMAGE_BASE_URL}${movie.poster_path}`, placeholderUrl]
+            : [placeholderUrl];
 
-        resultItem.innerHTML = `
-            <img src="${posterUrl}" alt="Poster for ${movie.title}" onerror="this.onerror=null;this.src='${PLACEHOLDER_BASE_URL}/92x138/303030/dcdcdc?text=${encodeURIComponent(movie.title)}';">
-            <div class="result-info">
-                <h4>${movie.title}</h4>
-                <p>${movie.release_date ? movie.release_date.substring(0, 4) : 'N/A'}</p>
-            </div>
-            <button class="add-btn" data-tmdb-id="${movie.id}">Add</button>
-        `;
+        const img = createPosterImage(posterUrls, `Poster for ${movie.title || ''}`);
+
+        const resultInfo = document.createElement('div');
+        resultInfo.className = 'result-info';
+
+        const titleEl = document.createElement('h4');
+        titleEl.textContent = movie.title || '';
+
+        const yearEl = document.createElement('p');
+        yearEl.textContent = movie.release_date ? movie.release_date.substring(0, 4) : 'N/A';
+
+        resultInfo.appendChild(titleEl);
+        resultInfo.appendChild(yearEl);
+
+        const addBtn = document.createElement('button');
+        addBtn.className = 'add-btn';
+        addBtn.dataset.tmdbId = String(movie.id);
+        addBtn.textContent = 'Add';
+
+        resultItem.appendChild(img);
+        resultItem.appendChild(resultInfo);
+        resultItem.appendChild(addBtn);
 
         searchResultsContainer.appendChild(resultItem);
     });
