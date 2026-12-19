@@ -877,7 +877,8 @@ select option {
 
 #cancel-btn,
 #cancel-delete-btn,
-#cancel-sync-btn {
+#cancel-sync-btn,
+#close-sync-btn {
     background: var(--bg-elevated);
     color: var(--text-secondary);
     border: 1px solid var(--border-line);
@@ -885,7 +886,8 @@ select option {
 
 #cancel-btn:hover,
 #cancel-delete-btn:hover,
-#cancel-sync-btn:hover {
+#cancel-sync-btn:hover,
+#close-sync-btn:hover {
     background: var(--bg-hover);
     color: var(--text-primary);
 }

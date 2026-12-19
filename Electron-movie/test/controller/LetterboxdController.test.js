@@ -7,6 +7,8 @@ import * as ApiService from '../../src/model/ApiService.js';
 jest.mock('../../src/controller/ModalManager.js', () => ({
     push: jest.fn(),
     pop: jest.fn(),
+    closeAll: jest.fn(),
+    getActiveModal: jest.fn(() => null),
     register: jest.fn()
 }));
 
@@ -47,6 +49,7 @@ describe('LetterboxdController', () => {
             <ul id="sync-movies-list"></ul>
             <button id="cancel-sync-btn"></button>
             <button id="confirm-sync-btn"></button>
+            <button id="close-sync-btn" style="display: none;"></button>
         `;
 
         elements = {
@@ -58,7 +61,8 @@ describe('LetterboxdController', () => {
             syncConfirmMessage: document.getElementById('sync-confirm-message'),
             syncMoviesList: document.getElementById('sync-movies-list'),
             cancelSyncBtn: document.getElementById('cancel-sync-btn'),
-            confirmSyncBtn: document.getElementById('confirm-sync-btn')
+            confirmSyncBtn: document.getElementById('confirm-sync-btn'),
+            closeSyncBtn: document.getElementById('close-sync-btn')
         };
 
         // Mock window.electronAPI
@@ -148,7 +152,7 @@ describe('LetterboxdController', () => {
         expect(ModalManager.push).toHaveBeenCalledWith('syncConfirm');
     });
 
-    test('confirmSyncBtn adds new movies with TMDB details and saves state', async () => {
+    test('confirmSyncBtn adds new movies with TMDB details and persists each via db:add-movie', async () => {
         window.electronAPI.invoke.mockImplementation((channel) => {
             if (channel === 'get-letterboxd-settings') return Promise.resolve({ username: 'testuser' });
             if (channel === 'fetch-letterboxd-rss') return Promise.resolve({
@@ -156,7 +160,7 @@ describe('LetterboxdController', () => {
                     { title: 'New Movie 1', letterboxdId: '123', tmdbId: 101, rating: 4, pubDate: '2026-09-20' }
                 ]
             });
-            return Promise.resolve();
+            return Promise.resolve({ success: true });
         });
 
         MovieModel.getWatchedMovies.mockReturnValue([]);
@@ -172,10 +176,11 @@ describe('LetterboxdController', () => {
         // 1. Trigger sync to populate newLetterboxdMovies
         elements.syncLetterboxdBtn.click();
         await new Promise(resolve => setTimeout(resolve, 10));
+        elements.syncConfirmModal.style.display = 'block';
 
         // 2. Click confirm sync
         elements.confirmSyncBtn.click();
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await new Promise(resolve => setTimeout(resolve, 20));
 
         expect(ApiService.getMovieDetails).toHaveBeenCalledWith(101, expect.any(Function));
         expect(MovieModel.addMovie).toHaveBeenCalledWith(expect.objectContaining({
@@ -185,8 +190,80 @@ describe('LetterboxdController', () => {
             director: 'Director One',
             watchDate: '2026-09-20'
         }));
-        expect(MovieModel.saveState).toHaveBeenCalled();
-        expect(ModalManager.pop).toHaveBeenCalled();
+        expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:add-movie', expect.objectContaining({
+            id: 101,
+            title: 'New Movie 1'
+        }));
+        expect(ModalManager.closeAll).toHaveBeenCalledTimes(1);
+        expect(elements.syncLetterboxdBtn.disabled).toBe(false);
+        expect(elements.closeSyncBtn.style.display).toBe('none');
+        expect(elements.confirmSyncBtn.style.display).toBe('inline-block');
+        expect(elements.cancelSyncBtn.style.display).toBe('inline-block');
+    });
+
+    test('clicking Confirm swaps buttons to Close and closing modal continues RSS sync in background', async () => {
+        window.electronAPI.invoke.mockImplementation((channel) => {
+            if (channel === 'get-letterboxd-settings') return Promise.resolve({ username: 'testuser' });
+            if (channel === 'fetch-letterboxd-rss') return Promise.resolve({
+                newMovies: [
+                    { title: 'Movie B', letterboxdId: '2', tmdbId: 202, rating: 5, pubDate: '2026-09-21' },
+                    { title: 'Movie A', letterboxdId: '1', tmdbId: 201, rating: 3, pubDate: '2026-09-20' }
+                ]
+            });
+            return Promise.resolve({ success: true });
+        });
+
+        let resolveFirstMovie;
+        MovieModel.getWatchedMovies.mockReturnValue([]);
+        ApiService.getMovieDetails
+            .mockImplementationOnce(() => new Promise(resolve => { resolveFirstMovie = resolve; }))
+            .mockResolvedValueOnce({
+                id: 202,
+                title: 'Movie B',
+                poster_path: '/b.jpg',
+                director: 'Dir B',
+                genres: ['Action'],
+                runtime: 100
+            });
+
+        // Open sync modal
+        elements.syncLetterboxdBtn.click();
+        await new Promise(resolve => setTimeout(resolve, 10));
+        elements.syncConfirmModal.style.display = 'block';
+
+        // Click Confirm & Add
+        elements.confirmSyncBtn.click();
+
+        // Cancel & Confirm should be hidden, Close button should be visible
+        expect(elements.cancelSyncBtn.style.display).toBe('none');
+        expect(elements.confirmSyncBtn.style.display).toBe('none');
+        expect(elements.closeSyncBtn.style.display).toBe('inline-block');
+        expect(elements.syncLetterboxdBtn.disabled).toBe(true);
+
+        // User clicks Close mid-sync (should close both sync modal and Settings underneath)
+        elements.closeSyncBtn.click();
+        elements.syncConfirmModal.style.display = 'none';
+        expect(ModalManager.closeAll).toHaveBeenCalledTimes(1);
+
+        // Let the first movie resolve and wait for both movies + 150ms pacing to finish
+        resolveFirstMovie({
+            id: 201,
+            title: 'Movie A',
+            poster_path: '/a.jpg',
+            director: 'Dir A',
+            genres: ['Drama'],
+            runtime: 95
+        });
+        await new Promise(resolve => setTimeout(resolve, 250));
+
+        // Both movies persisted in background and ModalManager.pop was NOT called at completion
+        expect(MovieModel.addMovie).toHaveBeenCalledTimes(2);
+        expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:add-movie', expect.objectContaining({ id: 201 }));
+        expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:add-movie', expect.objectContaining({ id: 202 }));
+        expect(ModalManager.pop).not.toHaveBeenCalled();
+        expect(ModalManager.closeAll).toHaveBeenCalledTimes(1);
+        expect(elements.syncLetterboxdBtn.disabled).toBe(false);
+        expect(elements.closeSyncBtn.style.display).toBe('none');
     });
 
     test('handleZipImport validates zip extension', async () => {

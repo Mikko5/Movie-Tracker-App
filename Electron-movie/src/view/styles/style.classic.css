@@ -539,7 +539,8 @@ h1 {
     filter: brightness(1.1);
 }
 
-#cancel-btn {
+#cancel-btn,
+#close-sync-btn {
     background-color: var(--border-color);
     color: #fff;
 }

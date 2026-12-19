@@ -26,11 +26,29 @@ let syncConfirmMessage = null;
 let syncMoviesList = null;
 let cancelSyncBtn = null;
 let confirmSyncBtn = null;
+let closeSyncBtn = null;
 
 let newLetterboxdMovies = []; // Stores movies pending sync/import confirmation
 let isBulkImport = false;
 let isEnriching = false;
+let isSyncing = false;
 const attemptedEnrichmentIds = new Set();
+
+const setSyncModalButtons = (syncing) => {
+    if (syncing) {
+        if (cancelSyncBtn) cancelSyncBtn.style.display = 'none';
+        if (confirmSyncBtn) confirmSyncBtn.style.display = 'none';
+        if (closeSyncBtn) closeSyncBtn.style.display = 'inline-block';
+    } else {
+        if (cancelSyncBtn) cancelSyncBtn.style.display = 'inline-block';
+        if (confirmSyncBtn) {
+            confirmSyncBtn.style.display = 'inline-block';
+            confirmSyncBtn.disabled = false;
+            confirmSyncBtn.textContent = 'Confirm & Add';
+        }
+        if (closeSyncBtn) closeSyncBtn.style.display = 'none';
+    }
+};
 
 export const initLetterboxdController = (elements) => {
     letterboxdUsernameInput = elements.letterboxdUsernameInput;
@@ -51,6 +69,7 @@ export const initLetterboxdController = (elements) => {
     syncMoviesList = elements.syncMoviesList;
     cancelSyncBtn = elements.cancelSyncBtn;
     confirmSyncBtn = elements.confirmSyncBtn;
+    closeSyncBtn = elements.closeSyncBtn;
 
     ModalManager.register('syncConfirm', {
         open: () => { if (syncConfirmModal) syncConfirmModal.style.display = 'block'; },
@@ -228,6 +247,7 @@ export const handleZipImport = async (file) => {
             });
         }
 
+        setSyncModalButtons(false);
         ModalManager.push('syncConfirm');
     } catch (err) {
         console.error('Failed to handle Letterboxd ZIP:', err);
@@ -309,6 +329,7 @@ export const setupEventListeners = () => {
 
     if (syncLetterboxdBtn) {
         syncLetterboxdBtn.addEventListener('click', async () => {
+            if (isSyncing) return;
             if (letterboxdSyncStatus) letterboxdSyncStatus.textContent = 'Fetching RSS feed...';
             syncLetterboxdBtn.disabled = true;
 
@@ -393,20 +414,30 @@ export const setupEventListeners = () => {
                 });
             }
             
+            setSyncModalButtons(false);
             ModalManager.push('syncConfirm');
         });
     }
 
     if (cancelSyncBtn) {
         cancelSyncBtn.addEventListener('click', () => {
-            newLetterboxdMovies = [];
-            isBulkImport = false;
+            if (!isSyncing) {
+                newLetterboxdMovies = [];
+                isBulkImport = false;
+            }
             ModalManager.pop();
+        });
+    }
+
+    if (closeSyncBtn) {
+        closeSyncBtn.addEventListener('click', () => {
+            ModalManager.closeAll();
         });
     }
 
     if (confirmSyncBtn) {
         confirmSyncBtn.addEventListener('click', async () => {
+            if (isSyncing) return;
             confirmSyncBtn.disabled = true;
 
             // Handle Bulk Import (Fast tier + Background enrichment)
@@ -425,11 +456,9 @@ export const setupEventListeners = () => {
                         letterboxdBulkStatus.textContent = `Imported ${newLetterboxdMovies.length} movies! Background poster sync starting...`;
                     }
 
-                    const importedCount = newLetterboxdMovies.length;
                     newLetterboxdMovies = [];
                     isBulkImport = false;
-                    confirmSyncBtn.disabled = false;
-                    confirmSyncBtn.textContent = 'Confirm & Add';
+                    setSyncModalButtons(false);
                     ModalManager.pop();
 
                     // Trigger crash-resilient background enrichment
@@ -437,55 +466,111 @@ export const setupEventListeners = () => {
                 } catch (err) {
                     console.error('Failed to complete bulk import:', err);
                     showMessage('Bulk import failed. Please try again.', 'error');
-                    confirmSyncBtn.disabled = false;
-                    confirmSyncBtn.textContent = 'Confirm & Add';
+                    setSyncModalButtons(false);
                 }
                 return;
             }
 
-            // Normal RSS Sync confirmation handling
-            confirmSyncBtn.textContent = 'Adding...';
+            // RSS Sync: swap Cancel + Confirm buttons for a single Close button and run safely in background
+            const moviesToSync = [...newLetterboxdMovies];
+            newLetterboxdMovies = [];
+            const total = moviesToSync.length;
+            if (total === 0) {
+                setSyncModalButtons(false);
+                ModalManager.pop();
+                return;
+            }
+
+            isSyncing = true;
+            setSyncModalButtons(true);
+            if (syncLetterboxdBtn) {
+                syncLetterboxdBtn.disabled = true;
+                syncLetterboxdBtn.textContent = `Syncing (0/${total})...`;
+            }
+            if (syncConfirmMessage) {
+                syncConfirmMessage.textContent = `Syncing ${total} movies in the background (0/${total})... You can safely close this window.`;
+            }
+            if (letterboxdSyncStatus) {
+                letterboxdSyncStatus.textContent = `Syncing in background (0/${total})...`;
+            }
 
             let count = 0;
             const syncBaseTime = Date.now();
-            // Iterate in reverse so oldest new movie is added first
-            for (let i = newLetterboxdMovies.length - 1; i >= 0; i--) {
-                const lbMovie = newLetterboxdMovies[i];
 
-                // Derive exact log timestamp from RSS <pubDate> (loggedAt) for same-day ordering
-                let createdAtIso = new Date(syncBaseTime + count).toISOString();
-                if (lbMovie.loggedAt) {
-                    const parsedLoggedAt = new Date(lbMovie.loggedAt);
-                    if (!isNaN(parsedLoggedAt.getTime())) {
-                        createdAtIso = parsedLoggedAt.toISOString();
-                    }
-                }
-                
-                // Pacing: brief 150ms breather between movies to smooth API traffic
-                if (count > 0) {
-                    await new Promise(resolve => setTimeout(resolve, 150));
-                }
+            try {
+                // Iterate in reverse so oldest new movie is added first
+                for (let i = moviesToSync.length - 1; i >= 0; i--) {
+                    const lbMovie = moviesToSync[i];
+                    const currentStep = count + 1;
 
-                // Update progress on button
-                confirmSyncBtn.textContent = `Adding (${newLetterboxdMovies.length - i}/${newLetterboxdMovies.length})...`;
-                
-                // Fetch TMDB data
-                let movieToAdd;
-                let tmdbData = null;
-                
-                if (lbMovie.tmdbId) {
-                    tmdbData = { id: lbMovie.tmdbId };
-                } else {
-                    const searchResults = await ApiService.searchMoviesByTitle(lbMovie.title, showMessage);
-                    if (searchResults && searchResults.length > 0) {
-                        const match = searchResults.find(r => r.release_date && r.release_date.startsWith(String(lbMovie.year))) || searchResults[0];
-                        tmdbData = match;
+                    // Update progress in modal (if open) and Settings panel
+                    if (syncConfirmMessage) {
+                        syncConfirmMessage.textContent = `Syncing in the background (${currentStep}/${total}: ${lbMovie.title})... You can safely close this window.`;
                     }
-                }
-                
-                if (tmdbData) {
-                    const fullDetails = await ApiService.getMovieDetails(tmdbData.id, showMessage);
-                    if (fullDetails) {
+                    if (letterboxdSyncStatus) {
+                        letterboxdSyncStatus.textContent = `Syncing (${currentStep}/${total}): ${lbMovie.title}...`;
+                    }
+                    if (syncLetterboxdBtn) {
+                        syncLetterboxdBtn.textContent = `Syncing (${currentStep}/${total})...`;
+                    }
+
+                    // Derive exact log timestamp from RSS <pubDate> (loggedAt) for same-day ordering
+                    let createdAtIso = new Date(syncBaseTime + count).toISOString();
+                    if (lbMovie.loggedAt) {
+                        const parsedLoggedAt = new Date(lbMovie.loggedAt);
+                        if (!isNaN(parsedLoggedAt.getTime())) {
+                            createdAtIso = parsedLoggedAt.toISOString();
+                        }
+                    }
+
+                    // Pacing: brief 150ms breather between movies to smooth API traffic
+                    if (count > 0) {
+                        await new Promise(resolve => setTimeout(resolve, 150));
+                    }
+
+                    // Fetch TMDB data
+                    let movieToAdd = null;
+                    let tmdbData = null;
+
+                    if (lbMovie.tmdbId) {
+                        tmdbData = { id: lbMovie.tmdbId };
+                    } else {
+                        const searchResults = await ApiService.searchMoviesByTitle(lbMovie.title, showMessage);
+                        if (searchResults && searchResults.length > 0) {
+                            const match = searchResults.find(r => r.release_date && r.release_date.startsWith(String(lbMovie.year))) || searchResults[0];
+                            tmdbData = match;
+                        }
+                    }
+
+                    if (tmdbData) {
+                        const fullDetails = await ApiService.getMovieDetails(tmdbData.id, showMessage);
+                        if (fullDetails) {
+                            let watchDateStr = new Date().toISOString().split('T')[0];
+                            if (lbMovie.pubDate) {
+                                try {
+                                    watchDateStr = new Date(lbMovie.pubDate).toISOString().split('T')[0];
+                                } catch (e) {
+                                    watchDateStr = lbMovie.pubDate.substring(0, 10);
+                                }
+                            }
+
+                            movieToAdd = {
+                                ...fullDetails,
+                                userRating: lbMovie.rating || 0,
+                                watchDate: watchDateStr,
+                                isRewatch: lbMovie.isRewatch || false,
+                                comment: '',
+                                format: '',
+                                customPoster: '',
+                                letterboxdSyncId: lbMovie.letterboxdId,
+                                letterboxdUrl: lbMovie.link,
+                                createdAt: createdAtIso
+                            };
+                        }
+                    }
+
+                    // Fallback if search or details failed
+                    if (!movieToAdd) {
                         let watchDateStr = new Date().toISOString().split('T')[0];
                         if (lbMovie.pubDate) {
                             try {
@@ -496,7 +581,15 @@ export const setupEventListeners = () => {
                         }
 
                         movieToAdd = {
-                            ...fullDetails,
+                            entryId: Date.now().toString() + Math.random().toString(36).substring(2),
+                            id: Date.now() + Math.random(),
+                            title: lbMovie.title,
+                            poster_path: null,
+                            release_date: lbMovie.year ? `${lbMovie.year}-01-01` : '',
+                            runtime: 0,
+                            genres: [],
+                            director: 'N/A',
+                            imdb_id: '',
                             userRating: lbMovie.rating || 0,
                             watchDate: watchDateStr,
                             isRewatch: lbMovie.isRewatch || false,
@@ -508,56 +601,40 @@ export const setupEventListeners = () => {
                             createdAt: createdAtIso
                         };
                     }
+
+                    // Persist each movie immediately so closing the app mid-sync keeps everything synced so far
+                    MovieModel.addMovie(movieToAdd);
+                    await window.electronAPI.invoke('db:add-movie', movieToAdd);
+                    refreshFiltersAndView({ preserveScroll: true });
+                    count++;
                 }
-                
-                // Fallback if search or details failed
-                if (!movieToAdd) {
-                    let watchDateStr = new Date().toISOString().split('T')[0];
-                    if (lbMovie.pubDate) {
-                        try {
-                            watchDateStr = new Date(lbMovie.pubDate).toISOString().split('T')[0];
-                        } catch (e) {
-                            watchDateStr = lbMovie.pubDate.substring(0, 10);
-                        }
-                    }
-                    
-                    movieToAdd = {
-                        entryId: Date.now().toString() + Math.random().toString(36).substring(2),
-                        id: Date.now() + Math.random(),
-                        title: lbMovie.title,
-                        poster_path: null,
-                        release_date: lbMovie.year ? `${lbMovie.year}-01-01` : '',
-                        runtime: 0,
-                        genres: [],
-                        director: 'N/A',
-                        imdb_id: '',
-                        userRating: lbMovie.rating || 0,
-                        watchDate: watchDateStr,
-                        isRewatch: lbMovie.isRewatch || false,
-                        comment: '',
-                        format: '',
-                        customPoster: '',
-                        letterboxdSyncId: lbMovie.letterboxdId,
-                        letterboxdUrl: lbMovie.link,
-                        createdAt: createdAtIso
-                    };
+
+                showMessage(`Added ${count} movies from Letterboxd!`, 'success');
+                if (letterboxdSyncStatus) {
+                    letterboxdSyncStatus.textContent = `Sync complete! Added ${count} movies.`;
                 }
-                
-                MovieModel.addMovie(movieToAdd);
-                count++;
+                const activeModal = typeof ModalManager.getActiveModal === 'function' ? ModalManager.getActiveModal() : null;
+                if (
+                    (syncConfirmModal && syncConfirmModal.style.display === 'block') ||
+                    activeModal === 'syncConfirm' ||
+                    activeModal === 'settings'
+                ) {
+                    ModalManager.closeAll();
+                }
+            } catch (err) {
+                console.error('Letterboxd RSS sync failed:', err);
+                showMessage(`Sync interrupted after ${count} movies. Click Sync again to resume.`, 'error');
+                if (letterboxdSyncStatus) {
+                    letterboxdSyncStatus.textContent = `Synced ${count}/${total} movies. Click Sync again to continue.`;
+                }
+            } finally {
+                isSyncing = false;
+                if (syncLetterboxdBtn) {
+                    syncLetterboxdBtn.disabled = false;
+                    syncLetterboxdBtn.textContent = 'Sync Recent Activity';
+                }
+                setSyncModalButtons(false);
             }
-
-            // Save state
-            await MovieModel.saveState(showMessage);
-            refreshFiltersAndView();
-            showMessage(`Added ${count} movies from Letterboxd!`, 'success');
-
-            newLetterboxdMovies = [];
-            confirmSyncBtn.disabled = false;
-            confirmSyncBtn.textContent = 'Confirm & Add';
-            if (letterboxdSyncStatus) letterboxdSyncStatus.textContent = 'Sync complete!';
-            
-            ModalManager.pop();
         });
     }
 };

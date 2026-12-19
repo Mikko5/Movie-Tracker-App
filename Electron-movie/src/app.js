@@ -143,7 +143,8 @@ const getDOMElements = () => {
         syncConfirmMessage: document.getElementById('sync-confirm-message'),
         syncMoviesList: document.getElementById('sync-movies-list'),
         cancelSyncBtn: document.getElementById('cancel-sync-btn'),
-        confirmSyncBtn: document.getElementById('confirm-sync-btn')
+        confirmSyncBtn: document.getElementById('confirm-sync-btn'),
+        closeSyncBtn: document.getElementById('close-sync-btn')
     };
 };
 
