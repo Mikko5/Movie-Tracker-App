@@ -127,7 +127,7 @@ describe('MovieController', () => {
             MovieController.refreshView();
 
             expect(MovieModel.getFilteredAndSortedMovies).toHaveBeenCalled();
-            expect(MovieListView.renderMovies).toHaveBeenCalledWith(mockMovies);
+            expect(MovieListView.renderMovies).toHaveBeenCalledWith(mockMovies, {});
         });
     });
 
