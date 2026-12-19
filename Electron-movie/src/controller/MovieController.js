@@ -617,12 +617,27 @@ const updateBackupUI = (data) => {
 };
 
 /**
+ * Shows a non-blocking native confirmation dialog via Electron IPC.
+ * @param {Object} options
+ * @returns {Promise<boolean>}
+ */
+const showConfirmDialog = async (options) => {
+    return Boolean(await window.electronAPI.invoke('show-confirm-dialog', options));
+};
+
+/**
  * Handles toggling automatic backup on or off
  */
 const handleToggleAutoBackup = async (event) => {
     const isChecked = event.target.checked;
     if (!isChecked) {
-        const deleteFile = confirm('Automatic backup disabled. Would you also like to delete the existing backup file (movies-backup.db) from your backup folder?\n\nClick OK to Delete the file, or Cancel to Keep it as an archive.');
+        const deleteFile = await showConfirmDialog({
+            title: 'Disable Automatic Backup',
+            message: 'Automatic backup disabled.',
+            detail: 'Would you also like to delete the existing backup file (movies-backup.db) from your backup folder?',
+            confirmLabel: 'Delete File',
+            cancelLabel: 'Keep Archive'
+        });
         await window.electronAPI.invoke('toggle-auto-backup', false, deleteFile);
         showMessage(deleteFile ? 'Auto-backup disabled and backup file deleted.' : 'Auto-backup disabled (backup file preserved).', 'info');
     } else {
@@ -636,7 +651,13 @@ const handleToggleAutoBackup = async (event) => {
  * Handles removing the configured backup folder
  */
 const handleRemoveBackupFolder = async () => {
-    const deleteFile = confirm('Disconnect backup folder? Would you also like to delete the existing backup file (movies-backup.db) from that folder?\n\nClick OK to Delete the file, or Cancel to Keep it as an archive.');
+    const deleteFile = await showConfirmDialog({
+        title: 'Disconnect Backup Folder',
+        message: 'Disconnect backup folder?',
+        detail: 'Would you also like to delete the existing backup file (movies-backup.db) from that folder?',
+        confirmLabel: 'Delete File',
+        cancelLabel: 'Keep Archive'
+    });
     const result = await window.electronAPI.invoke('remove-backup-folder', deleteFile);
     if (result && result.success) {
         showMessage(deleteFile ? 'Backup folder removed and backup file deleted.' : 'Backup folder disconnected (backup file preserved).', 'info');
@@ -703,7 +724,14 @@ const handleBackupNow = async () => {
  * Handles restoring the database from a backup file
  */
 const handleRestoreBackup = async () => {
-    const confirmed = confirm('Restoring a backup will replace your current database with the selected backup file. Continue?');
+    const confirmed = await showConfirmDialog({
+        title: 'Restore Database Backup',
+        message: 'Restore from backup?',
+        detail: 'Restoring a backup will replace your current database with the selected backup file. Continue?',
+        confirmLabel: 'Restore',
+        cancelLabel: 'Cancel',
+        type: 'warning'
+    });
     if (!confirmed) return;
 
     const result = await window.electronAPI.invoke('restore-from-backup');

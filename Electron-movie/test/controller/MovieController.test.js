@@ -452,9 +452,11 @@ describe('MovieController', () => {
             expect(backupNowBtn.textContent).toBe('Backup Now');
         });
 
-        test('restore backup button prompts user confirmation and calls restore IPC', async () => {
-            window.confirm = jest.fn().mockReturnValue(true);
+        test('restore backup button prompts user confirmation via IPC and calls restore IPC', async () => {
             window.electronAPI.invoke.mockImplementation((channel) => {
+                if (channel === 'show-confirm-dialog') {
+                    return Promise.resolve(true);
+                }
                 if (channel === 'restore-from-backup') {
                     return Promise.resolve({ success: true });
                 }
@@ -463,8 +465,11 @@ describe('MovieController', () => {
 
             restoreBackupBtn.click();
             await new Promise(process.nextTick);
+            await new Promise(process.nextTick);
 
-            expect(window.confirm).toHaveBeenCalled();
+            expect(window.electronAPI.invoke).toHaveBeenCalledWith('show-confirm-dialog', expect.objectContaining({
+                title: 'Restore Database Backup'
+            }));
             expect(window.electronAPI.invoke).toHaveBeenCalledWith('restore-from-backup');
         });
 
@@ -492,9 +497,11 @@ describe('MovieController', () => {
             expect(window.electronAPI.invoke).toHaveBeenCalledWith('export-database');
         });
 
-        test('toggleAutoBackupCheckbox invokes toggle-auto-backup with user prompt choice', async () => {
-            window.confirm = jest.fn().mockReturnValue(true);
+        test('toggleAutoBackupCheckbox invokes toggle-auto-backup with user prompt choice via IPC', async () => {
             window.electronAPI.invoke.mockImplementation((channel) => {
+                if (channel === 'show-confirm-dialog') {
+                    return Promise.resolve(true);
+                }
                 if (channel === 'toggle-auto-backup') {
                     return Promise.resolve({ success: true });
                 }
@@ -505,14 +512,19 @@ describe('MovieController', () => {
             toggleAutoBackupCheckbox.checked = false;
             toggleAutoBackupCheckbox.dispatchEvent(new Event('change'));
             await new Promise(process.nextTick);
+            await new Promise(process.nextTick);
 
-            expect(window.confirm).toHaveBeenCalled();
+            expect(window.electronAPI.invoke).toHaveBeenCalledWith('show-confirm-dialog', expect.objectContaining({
+                title: 'Disable Automatic Backup'
+            }));
             expect(window.electronAPI.invoke).toHaveBeenCalledWith('toggle-auto-backup', false, true);
         });
 
-        test('removeBackupFolderBtn invokes remove-backup-folder with user prompt choice', async () => {
-            window.confirm = jest.fn().mockReturnValue(false);
+        test('removeBackupFolderBtn invokes remove-backup-folder with user prompt choice via IPC', async () => {
             window.electronAPI.invoke.mockImplementation((channel) => {
+                if (channel === 'show-confirm-dialog') {
+                    return Promise.resolve(false);
+                }
                 if (channel === 'remove-backup-folder') {
                     return Promise.resolve({ success: true });
                 }
@@ -521,8 +533,11 @@ describe('MovieController', () => {
 
             removeBackupFolderBtn.click();
             await new Promise(process.nextTick);
+            await new Promise(process.nextTick);
 
-            expect(window.confirm).toHaveBeenCalled();
+            expect(window.electronAPI.invoke).toHaveBeenCalledWith('show-confirm-dialog', expect.objectContaining({
+                title: 'Disconnect Backup Folder'
+            }));
             expect(window.electronAPI.invoke).toHaveBeenCalledWith('remove-backup-folder', false);
         });
 

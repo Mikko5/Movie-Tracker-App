@@ -283,6 +283,30 @@ ipcMain.handle('is-packaged', () => {
     return app.isPackaged;
 });
 
+// IPC handler for non-blocking native confirmation dialogs (avoids Windows Electron confirm() focus bugs)
+ipcMain.handle('show-confirm-dialog', async (event, options = {}) => {
+    const {
+        title = 'Confirm',
+        message = 'Are you sure?',
+        detail = '',
+        confirmLabel = 'OK',
+        cancelLabel = 'Cancel',
+        type = 'question'
+    } = options;
+
+    const result = await dialog.showMessageBox(mainWindow, {
+        type,
+        title,
+        message,
+        detail,
+        buttons: [confirmLabel, cancelLabel],
+        defaultId: 1,
+        cancelId: 1
+    });
+
+    return result.response === 0;
+});
+
 // Handle request to open an external link
 ipcMain.on('open-external-link', (event, url) => {
     if (url && (url.startsWith('http:') || url.startsWith('https:'))) {
