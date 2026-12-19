@@ -30,6 +30,7 @@ let confirmSyncBtn = null;
 let newLetterboxdMovies = []; // Stores movies pending sync/import confirmation
 let isBulkImport = false;
 let isEnriching = false;
+const attemptedEnrichmentIds = new Set();
 
 export const initLetterboxdController = (elements) => {
     letterboxdUsernameInput = elements.letterboxdUsernameInput;
@@ -76,7 +77,7 @@ export const startBackgroundEnrichment = async () => {
     if (isEnriching) return;
     
     const watched = MovieModel.getWatchedMovies();
-    const pending = watched.filter(m => !m.poster_path);
+    const pending = watched.filter(m => !m.id && !m.poster_path && !attemptedEnrichmentIds.has(m.entryId));
     if (pending.length === 0) return;
 
     isEnriching = true;
@@ -87,6 +88,7 @@ export const startBackgroundEnrichment = async () => {
     let completed = 0;
 
     for (const movie of pending) {
+        attemptedEnrichmentIds.add(movie.entryId);
         try {
             if (letterboxdBulkStatus) {
                 letterboxdBulkStatus.textContent = `Enriching movie posters: ${completed + 1} of ${total} (${movie.title})...`;
@@ -111,7 +113,7 @@ export const startBackgroundEnrichment = async () => {
                             ...movie,
                             id: fullDetails.id,
                             poster_path: fullDetails.poster_path,
-                            customPoster: movie.customPoster || fullDetails.poster_path,
+                            customPoster: movie.customPoster || '',
                             release_date: fullDetails.release_date || movie.release_date,
                             runtime: fullDetails.runtime || movie.runtime,
                             genres: fullDetails.genres || movie.genres,

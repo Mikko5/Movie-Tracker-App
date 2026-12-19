@@ -13,6 +13,7 @@ jest.mock('../../src/controller/ModalManager.js', () => ({
 jest.mock('../../src/model/MovieModel.js', () => ({
     getWatchedMovies: jest.fn(),
     addMovie: jest.fn(),
+    updateMovie: jest.fn(),
     saveState: jest.fn()
 }));
 
@@ -247,6 +248,42 @@ describe('LetterboxdController', () => {
         expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:bulk-add', expect.any(Array));
         expect(MovieModel.addMovie).toHaveBeenCalledWith(expect.objectContaining({ title: 'Bulk Movie' }));
         expect(ModalManager.pop).toHaveBeenCalled();
+    });
+
+    test('startBackgroundEnrichment only enriches unenriched movies without overwriting customPoster', async () => {
+        MovieModel.getWatchedMovies.mockReturnValue([
+            { entryId: 'already-enriched', id: 123, title: 'Already Done', poster_path: null },
+            { entryId: 'needs-enrich-1', id: null, title: 'Unenriched Film', release_date: '2024-01-01', poster_path: null, customPoster: '' }
+        ]);
+
+        ApiService.searchMoviesByTitle.mockResolvedValueOnce([
+            { id: 999, release_date: '2024-05-01' }
+        ]);
+        ApiService.getMovieDetails.mockResolvedValueOnce({
+            id: 999,
+            poster_path: '/fetched-poster.jpg',
+            release_date: '2024-05-01',
+            runtime: 120,
+            genres: ['Drama'],
+            imdb_id: 'tt1234567',
+            director: 'Jane Doe',
+            score: 8.1
+        });
+        window.electronAPI.invoke.mockResolvedValue({ success: true });
+
+        await LetterboxdController.startBackgroundEnrichment();
+
+        expect(ApiService.searchMoviesByTitle).toHaveBeenCalledTimes(1);
+        expect(ApiService.searchMoviesByTitle).toHaveBeenCalledWith('Unenriched Film', expect.any(Function));
+        expect(MovieModel.updateMovie).toHaveBeenCalledWith('needs-enrich-1', expect.objectContaining({
+            id: 999,
+            poster_path: '/fetched-poster.jpg',
+            customPoster: ''
+        }));
+        expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:update-movie', 'needs-enrich-1', expect.objectContaining({
+            id: 999,
+            customPoster: ''
+        }));
     });
 });
 

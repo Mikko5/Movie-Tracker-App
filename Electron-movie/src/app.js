@@ -149,7 +149,7 @@ const getDOMElements = () => {
 /**
  * Initializes the application
  */
-const initApp = () => {
+const initApp = async () => {
     const elements = getDOMElements();
 
     // Initialize all modules with DOM elements
@@ -166,9 +166,10 @@ const initApp = () => {
     MovieController.setupEventListeners();
     LetterboxdController.setupEventListeners();
 
-    // Load the application
-    MovieController.loadApp();
-    LetterboxdController.loadLetterboxdState();
+    // Load the application and resume any unfinished background poster enrichment
+    await MovieController.loadApp();
+    await LetterboxdController.loadLetterboxdState();
+    LetterboxdController.startBackgroundEnrichment();
 };
 
 // Initialize when DOM is ready (safely handle deferred ES module loading)
