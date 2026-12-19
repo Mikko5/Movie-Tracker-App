@@ -1,9 +1,10 @@
 # Movie Tracker App
 
-Electron-based desktop application for tracking watched movies with TMDB search, custom metadata, and atomic data safety.
+Electron-based desktop application for tracking watched movies with embedded SQLite storage (WAL mode), automatic folder backups, zero-config TMDB search via Cloudflare Worker proxy, and Letterboxd sync.
 
-## Letterboxd Sync
-You can automatically sync your newly watched movies straight from Letterboxd! Just save your username in the settings, and the app will sync up to your **last 50 reviewed movies** directly into your local tracker. It’s a great way to keep your local database up-to-date without double-entry.
+## Letterboxd Sync & Bulk Import
+- **RSS Sync**: Save your Letterboxd username in Settings to sync up to your **last 50 recent diary entries** directly into your local tracker.
+- **Bulk ZIP Import**: Drop your official Letterboxd export `.zip` in Settings to import your entire watch history and written reviews with automatic deduplication and background TMDB poster enrichment.
 
 ## Documentation
-See full documentation in the [docs/](file:///c:/Users/mikko/source/repos/Get-Movies-Info/Movie-Tracker-App/docs/) folder next to this file, or refer to [Electron-movie/README.md](file:///c:/Users/mikko/source/repos/Get-Movies-Info/Movie-Tracker-App/Electron-movie/README.md) for a quick overview.
+See full documentation in the [docs/](./docs/) folder, or refer to [Electron-movie/README.md](./Electron-movie/README.md) for a quick overview.

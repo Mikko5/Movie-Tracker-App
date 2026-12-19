@@ -22,12 +22,12 @@ This document provides instructions on how to set up, run, and build the Electro
      - Normally, the application routes all TMDB search and metadata queries through a dedicated **Cloudflare Worker proxy** (`https://tmdb-proxy.movie-feed.workers.dev/3`).
      - **Why this is the standard**: It provides multi-tier edge caching (24h edge, 12h local RAM), 1ms empty search short-circuiting, origin validation, and 50% request reduction (`append_to_response=credits`).
      - **No TMDB account, API key, or `.env` file is required** to run the app or contribute!
-   - **Fallback / Override Mode (Via `.env`)**:
-     - **`.env` is supported as an optional fallback / override**. If you wish to bypass the proxy and use your own personal TMDB credentials directly, create an `Electron-movie/.env` file containing:
+   - **Fallback Mode (Via `.env`)**:
+     - **`.env` is supported as an automatic fallback**. If you create an `Electron-movie/.env` file containing:
        ```env
        APIKEY=your_tmdb_token_or_v3_key
        ```
-     - When detected, the application routes requests **directly to `https://api.themoviedb.org/3`** using your personal key (supports both TMDB v4 JWT Bearer tokens and v3 API keys).
+     - The app still tries the Cloudflare Worker proxy first to benefit from edge caching, and **automatically falls back to `https://api.themoviedb.org/3`** using your personal key if the proxy is unreachable or returns a 5xx error (supports both TMDB v4 JWT Bearer tokens and v3 API keys).
    - If desired, the Cloudflare Worker proxy package can be customized or deployed independently using the files in [`cloudflare-worker/`](../cloudflare-worker/).
 
 ## Running the Application
@@ -55,7 +55,7 @@ npm run seeds
 ```
 
 ### Testing Letterboxd Bulk Import
-A pre-packaged Letterboxd export ZIP file is provided: [`seed-letterboxd-export.zip`](../seed-letterboxd-export.zip) (available at the repository root and inside `Electron-movie/`).
+A pre-packaged Letterboxd export ZIP file is provided at [`Electron-movie/seed-letterboxd-export.zip`](../Electron-movie/seed-letterboxd-export.zip).
 
 It contains:
 - `diary.csv`: Exactly 5 logged entries (1 already present in the seed database for duplicate/conflict testing: *The Prestige*, plus 4 new titles: *Interstellar*, *Society of the Snow*, *Rush*, and *Dune: Part Two*).
@@ -93,7 +93,6 @@ If running on Windows where user profile directories lack `ALL APPLICATION PACKA
 The project handles this automatically:
 - CLI command in `package.json` runs Electron with `--no-sandbox`.
 - `main.js` sets `sandbox: false` in `BrowserWindow.webPreferences`.
-- `main.js` calls `app.disableHardwareAcceleration()` to eliminate GPU process crash loops while preserving Chromium's DWM compositing (preventing blank white screen presentation errors).
 
 ## Building the Application
 

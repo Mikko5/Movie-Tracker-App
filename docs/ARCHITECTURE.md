@@ -143,9 +143,10 @@ Movie-Tracker-App/
 | `remove-backup-folder` | Disconnects the backup folder (with optional existing file deletion) |
 | `export-database` | Opens save dialog and exports a standalone `.db` snapshot |
 | `trigger-backup-now` | Triggers immediate SQLite online backup |
-| `restore-from-backup` | Restores database from a selected SQLite backup or snapshot file |
+| `restore-from-backup` | Validates and restores database from a selected SQLite backup or snapshot file (creating `.pre-restore.bak`) |
+| `show-confirm-dialog` | Displays a non-blocking native Electron confirmation dialog (`dialog.showMessageBox`) |
 | `read-json` / `write-json` | Backward-compatibility proxies to DatabaseService (`write-json` invokes `syncMediaList`) |
-| `fetch-letterboxd-feed` | Fetches and parses public Letterboxd RSS feed for incremental sync |
+| `fetch-letterboxd-rss` | Fetches and parses public Letterboxd RSS feed for incremental sync |
 | `select-letterboxd-zip` | Native file picker dialog for selecting Letterboxd export ZIP archive |
 | `parse-letterboxd-zip` | Validates Letterboxd ZIP, decodes shortlinks, checks duplicates against SQLite |
 | `get-api-key` | (Legacy) Retrieves optional local TMDB key from `apiKey.txt` or `.env` |
