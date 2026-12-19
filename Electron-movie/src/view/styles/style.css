@@ -355,8 +355,7 @@ select option {
 #search-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(7, 8, 11, 0.72);
-    backdrop-filter: blur(8px);
+    background: rgba(7, 8, 11, 0.84);
     z-index: 2000;
     display: flex;
     justify-content: center;
@@ -581,8 +580,7 @@ select option {
     z-index: 1500;
     inset: 0;
     overflow-y: auto;
-    background: rgba(7, 8, 11, 0.74);
-    backdrop-filter: blur(6px);
+    background: rgba(7, 8, 11, 0.84);
     padding: 36px 20px;
 }
 
