@@ -95,7 +95,10 @@ export const addMovie = (movie) => {
     if (!movie.media_type) {
         movie.media_type = 'movie';
     }
-    watchedMovies.push(movie);
+    if (!movie.createdAt) {
+        movie.createdAt = new Date().toISOString();
+    }
+    watchedMovies.unshift(movie);
 };
 
 /**
@@ -157,12 +160,18 @@ export const getFilteredAndSortedMovies = () => {
             case 'date-desc': {
                 const da = a.watchDate || '';
                 const db = b.watchDate || '';
-                return db > da ? 1 : db < da ? -1 : 0;
+                if (db !== da) return db > da ? 1 : -1;
+                const ca = a.createdAt || '';
+                const cb = b.createdAt || '';
+                return cb > ca ? 1 : cb < ca ? -1 : 0;
             }
             case 'date-asc': {
                 const da = a.watchDate || '';
                 const db = b.watchDate || '';
-                return da > db ? 1 : da < db ? -1 : 0;
+                if (da !== db) return da > db ? 1 : -1;
+                const ca = a.createdAt || '';
+                const cb = b.createdAt || '';
+                return ca > cb ? 1 : ca < cb ? -1 : 0;
             }
             case 'rating-desc':
                 return (b.userRating || 0) - (a.userRating || 0);

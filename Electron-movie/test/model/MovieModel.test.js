@@ -169,6 +169,26 @@ describe('MovieModel', () => {
             expect(result[2].title).toBe('C Movie'); // Oldest
         });
 
+        test('places newly added movie first when watched on the same day', () => {
+            MovieModel.setWatchedMovies([
+                { title: 'First Today', entryId: 't1', watchDate: '2026-12-19', createdAt: '2026-12-19T10:00:00.000Z' }
+            ]);
+            MovieModel.addMovie({
+                title: 'Second Today',
+                entryId: 't2',
+                watchDate: '2026-12-19',
+                createdAt: '2026-12-19T20:00:00.000Z'
+            });
+
+            MovieModel.setCurrentSort('date-desc');
+            const desc = MovieModel.getFilteredAndSortedMovies();
+            expect(desc.map(m => m.title)).toEqual(['Second Today', 'First Today']);
+
+            MovieModel.setCurrentSort('date-asc');
+            const asc = MovieModel.getFilteredAndSortedMovies();
+            expect(asc.map(m => m.title)).toEqual(['First Today', 'Second Today']);
+        });
+
         test('sorts by date ascending', () => {
             MovieModel.setCurrentSort('date-asc');
             const result = MovieModel.getFilteredAndSortedMovies();

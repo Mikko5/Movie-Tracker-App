@@ -121,13 +121,16 @@ function processLetterboxdData(diaryRows, reviewRows = [], existingMovies = []) 
         }
     }
 
-    // 3. Process diary rows
+    // 3. Process diary rows (diary.csv is ordered chronologically by log order)
     const newMovies = [];
     let duplicatesSkipped = 0;
     const seenBatchIds = new Set();
     const seenBatchUrls = new Set();
+    const baseTimestamp = Date.now();
+    let rowIndex = 0;
 
     for (const row of diaryRows) {
+        const currentRowIndex = rowIndex++;
         const title = (row.Name || '').trim();
         const year = (row.Year || '').trim();
         const watchedDate = (row['Watched Date'] || '').trim();
@@ -193,7 +196,8 @@ function processLetterboxdData(diaryRows, reviewRows = [], existingMovies = []) 
             comment: reviewText,
             isRewatch: isRewatch ? 1 : 0,
             letterboxdSyncId: syncId,
-            letterboxdUrl: uri
+            letterboxdUrl: uri,
+            createdAt: new Date(baseTimestamp + currentRowIndex).toISOString()
         });
     }
 

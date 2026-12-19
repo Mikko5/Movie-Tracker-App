@@ -37,6 +37,7 @@ describe('LetterboxdService', () => {
                 year: 2001,
                 letterboxdId: 'letterboxd-watch-12345',
                 pubDate: '2023-10-01',
+                loggedAt: 'Mon, 2 Oct 2023 14:12:23 +1300',
                 link: 'https://letterboxd.com/test/film/spirited-away/',
                 rating: 5.0,
                 isRewatch: false,

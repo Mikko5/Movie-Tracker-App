@@ -61,6 +61,7 @@ function parseLetterboxdRSS(xmlData) {
             year: year,
             letterboxdId: guidStr, // Using GUID for perfect rewatch tracking
             pubDate: watchedDate, // Use actual watched date instead of RSS publish date if available
+            loggedAt: item.pubDate || null, // Exact RSS log timestamp (hour/min/sec) for same-day tie-breaking
             link: item.link,
             rating: memberRating,
             isRewatch: isRewatch,

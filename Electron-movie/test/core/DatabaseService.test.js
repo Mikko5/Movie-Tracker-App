@@ -472,6 +472,28 @@ describe('DatabaseService', () => {
             // Cleanup
             DatabaseService.deleteMedia(all[0].entryId);
         });
+
+        test('preserves original createdAt timestamps across syncMediaList calls', () => {
+            const olderTs = '2026-12-19T09:00:00.000Z';
+            const newerTs = '2026-12-19T21:00:00.000Z';
+
+            DatabaseService.syncMediaList([
+                { entryId: 'ts-1', title: 'Morning Film', watchDate: '2026-12-19', createdAt: olderTs },
+                { entryId: 'ts-2', title: 'Evening Film', watchDate: '2026-12-19', createdAt: newerTs }
+            ], false);
+
+            // Re-sync simulating another save later
+            const allBefore = DatabaseService.getAllMedia();
+            expect(allBefore.map(m => m.title)).toEqual(['Evening Film', 'Morning Film']);
+
+            DatabaseService.syncMediaList(allBefore, false);
+            const allAfter = DatabaseService.getAllMedia();
+            expect(allAfter.map(m => m.title)).toEqual(['Evening Film', 'Morning Film']);
+            expect(DatabaseService.getMediaById('ts-1').createdAt).toBe(olderTs);
+            expect(DatabaseService.getMediaById('ts-2').createdAt).toBe(newerTs);
+
+            DatabaseService.syncMediaList([], false);
+        });
     });
 
     describe('restoreDatabase validation', () => {

@@ -182,6 +182,7 @@ class DatabaseService {
         const isRewatch = item.isRewatch ? 1 : 0;
         const letterboxdSyncId = item.letterboxdSyncId ? String(item.letterboxdSyncId) : null;
         const letterboxdUrl = item.letterboxdUrl ? String(item.letterboxdUrl) : null;
+        const createdAt = item.createdAt ? String(item.createdAt) : new Date().toISOString();
 
         return {
             entryId,
@@ -202,7 +203,8 @@ class DatabaseService {
             comment,
             isRewatch,
             letterboxdSyncId,
-            letterboxdUrl
+            letterboxdUrl,
+            createdAt
         };
     }
 
@@ -284,12 +286,12 @@ class DatabaseService {
                 entryId, id, media_type, title, poster_path, customPoster,
                 release_date, runtime, genres, imdb_id, director,
                 score, userRating, watchDate, format, comment,
-                isRewatch, letterboxdSyncId, letterboxdUrl, updatedAt
+                isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                 @release_date, @runtime, @genres, @imdb_id, @director,
                 @score, @userRating, @watchDate, @format, @comment,
-                @isRewatch, @letterboxdSyncId, @letterboxdUrl, datetime('now')
+                @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
         stmt.run(sanitized);
@@ -356,12 +358,12 @@ class DatabaseService {
                 entryId, id, media_type, title, poster_path, customPoster,
                 release_date, runtime, genres, imdb_id, director,
                 score, userRating, watchDate, format, comment,
-                isRewatch, letterboxdSyncId, letterboxdUrl, updatedAt
+                isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                 @release_date, @runtime, @genres, @imdb_id, @director,
                 @score, @userRating, @watchDate, @format, @comment,
-                @isRewatch, @letterboxdSyncId, @letterboxdUrl, datetime('now')
+                @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
 
@@ -423,12 +425,12 @@ class DatabaseService {
                     entryId, id, media_type, title, poster_path, customPoster,
                     release_date, runtime, genres, imdb_id, director,
                     score, userRating, watchDate, format, comment,
-                    isRewatch, letterboxdSyncId, letterboxdUrl, updatedAt
+                    isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
                 ) VALUES (
                     @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                     @release_date, @runtime, @genres, @imdb_id, @director,
                     @score, @userRating, @watchDate, @format, @comment,
-                    @isRewatch, @letterboxdSyncId, @letterboxdUrl, datetime('now')
+                    @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
                 )
             `);
 

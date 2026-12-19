@@ -447,9 +447,19 @@ export const setupEventListeners = () => {
             confirmSyncBtn.textContent = 'Adding...';
 
             let count = 0;
+            const syncBaseTime = Date.now();
             // Iterate in reverse so oldest new movie is added first
             for (let i = newLetterboxdMovies.length - 1; i >= 0; i--) {
                 const lbMovie = newLetterboxdMovies[i];
+
+                // Derive exact log timestamp from RSS <pubDate> (loggedAt) for same-day ordering
+                let createdAtIso = new Date(syncBaseTime + count).toISOString();
+                if (lbMovie.loggedAt) {
+                    const parsedLoggedAt = new Date(lbMovie.loggedAt);
+                    if (!isNaN(parsedLoggedAt.getTime())) {
+                        createdAtIso = parsedLoggedAt.toISOString();
+                    }
+                }
                 
                 // Pacing: brief 150ms breather between movies to smooth API traffic
                 if (count > 0) {
@@ -494,7 +504,8 @@ export const setupEventListeners = () => {
                             format: '',
                             customPoster: '',
                             letterboxdSyncId: lbMovie.letterboxdId,
-                            letterboxdUrl: lbMovie.link
+                            letterboxdUrl: lbMovie.link,
+                            createdAt: createdAtIso
                         };
                     }
                 }
@@ -527,7 +538,8 @@ export const setupEventListeners = () => {
                         format: '',
                         customPoster: '',
                         letterboxdSyncId: lbMovie.letterboxdId,
-                        letterboxdUrl: lbMovie.link
+                        letterboxdUrl: lbMovie.link,
+                        createdAt: createdAtIso
                     };
                 }
                 
