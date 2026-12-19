@@ -219,15 +219,40 @@ describe('DatabaseService', () => {
         jest.useRealTimers();
     });
 
-    test('flushPendingBackup immediately copies DB if pending backup exists', () => {
+    test('flushPendingBackup checkpoints WAL and copies latest edits into standalone backup DB', () => {
+        const Database = require('better-sqlite3');
         const destFile = path.join(TEST_BACKUP_DIR, 'movies-backup.db');
         if (fs.existsSync(destFile)) fs.unlinkSync(destFile);
 
-        DatabaseService.hasPendingBackup = true;
+        // Insert a brand-new movie in WAL mode (triggers 30s debounced backup, not written yet)
+        DatabaseService.insertMedia({
+            entryId: 'wal-quit-movie',
+            title: 'Saved Right Before Quit',
+            userRating: 4.5,
+            comment: 'Must survive immediate quit flush'
+        });
+
+        expect(DatabaseService.hasPendingBackup).toBe(true);
         DatabaseService.flushPendingBackup();
 
         expect(fs.existsSync(destFile)).toBe(true);
+        expect(fs.existsSync(`${destFile}.tmp`)).toBe(false);
         expect(DatabaseService.hasPendingBackup).toBe(false);
+
+        // Open the copied backup DB directly (no -wal file beside it) and verify the movie is present
+        const backupDb = new Database(destFile, { readonly: true });
+        try {
+            expect(backupDb.pragma('quick_check', { simple: true })).toBe('ok');
+            const row = backupDb.prepare('SELECT title, userRating, comment FROM media_items WHERE entryId = ?').get('wal-quit-movie');
+            expect(row).toEqual({
+                title: 'Saved Right Before Quit',
+                userRating: 4.5,
+                comment: 'Must survive immediate quit flush'
+            });
+        } finally {
+            backupDb.close();
+            DatabaseService.deleteMedia('wal-quit-movie');
+        }
     });
 
     test('sanitizes edge-case and malformed fields gracefully', () => {

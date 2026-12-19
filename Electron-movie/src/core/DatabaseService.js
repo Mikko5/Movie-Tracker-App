@@ -729,6 +729,8 @@ class DatabaseService {
 
     /**
      * Synchronously/blocking flush of any pending backup on application quit.
+     * Checkpoints the WAL into the main DB file before copying atomically so
+     * recent edits are never missing from `movies-backup.db`.
      */
     flushPendingBackup() {
         if (!this.hasPendingBackup) return;
@@ -744,15 +746,27 @@ class DatabaseService {
         }
 
         const destinationFile = path.join(settings.backupFolder, 'movies-backup.db');
+        const tempDestinationFile = `${destinationFile}.tmp`;
         try {
             console.log('App quitting: Flushing pending backup to destination...');
-            fs.copyFileSync(this.dbPath, destinationFile);
+
+            // Merge all pending WAL frames into the main DB file before copying
+            if (this.db) {
+                this.db.pragma('wal_checkpoint(TRUNCATE)');
+            }
+
+            // Copy to a temporary file first, then atomically replace movies-backup.db
+            fs.copyFileSync(this.dbPath, tempDestinationFile);
+            fs.renameSync(tempDestinationFile, destinationFile);
             this.hasPendingBackup = false;
 
             settings.lastBackupTime = new Date().toISOString();
             this.saveBackupSettings(settings);
             console.log('App quit backup flush completed successfully.');
         } catch (err) {
+            if (fs.existsSync(tempDestinationFile)) {
+                try { fs.unlinkSync(tempDestinationFile); } catch (_) { }
+            }
             console.error('Failed to flush backup on app quit:', err);
         }
     }
