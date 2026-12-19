@@ -413,7 +413,7 @@ const handleFormSubmit = async (event) => {
     await MovieModel.saveState(showMessage);
     refreshFiltersAndView({ preserveScroll: isEditing });
 
-    ModalView.closeDetailsModal();
+    ModalManager.pop();
     SearchController.clearSearch();
 };
 
@@ -426,7 +426,6 @@ const handleDelete = async () => {
         await MovieModel.saveState(showMessage);
         refreshFiltersAndView({ preserveScroll: true });
         showMessage('Movie removed successfully!', 'success');
-        ModalView.closeInfoModal();
     }
 };
 
@@ -436,22 +435,19 @@ const handleDelete = async () => {
  */
 const handleWindowClick = (event) => {
     if (event.target.classList.contains('modal')) {
-        if (ModalView.isDetailsModalVisible()) {
-            ModalView.closeDetailsModal();
-        } else if (ModalView.isInfoModalVisible()) {
-            ModalView.closeInfoModal();
-        } else if (ModalView.isDeleteConfirmModalVisible()) {
-            ModalView.hideDeleteConfirmModal();
-        } else if (ModalView.isSettingsModalVisible()) {
-            ModalView.hideSettingsModal();
-        } else if (ModalView.isBackupModalVisible() && event.target === backupModal) {
-            ModalManager.pop();
-        } else if (syncConfirmModal && syncConfirmModal.style.display === 'block') {
+        if (
+            ModalView.isDetailsModalVisible() ||
+            ModalView.isInfoModalVisible() ||
+            ModalView.isDeleteConfirmModalVisible() ||
+            ModalView.isSettingsModalVisible() ||
+            (ModalView.isBackupModalVisible() && event.target === backupModal) ||
+            (syncConfirmModal && syncConfirmModal.style.display === 'block')
+        ) {
             ModalManager.pop();
         }
     }
     if (event.target === document.getElementById('search-overlay')) {
-        ModalView.hideSearchOverlay();
+        ModalManager.pop();
     }
 };
 

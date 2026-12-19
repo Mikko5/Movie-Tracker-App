@@ -665,7 +665,7 @@ describe('MovieController', () => {
             expect(ModalManager.handleEscape).toHaveBeenCalled();
         });
 
-        test('window click on modal background closes details modal', () => {
+        test('window click on modal background pops ModalManager', () => {
             const modalElement = document.createElement('div');
             modalElement.classList.add('modal');
             document.body.appendChild(modalElement);
@@ -673,8 +673,8 @@ describe('MovieController', () => {
             ModalView.isDetailsModalVisible.mockReturnValue(true);
 
             modalElement.click();
-            // Should attempt to close
             expect(ModalView.isDetailsModalVisible).toHaveBeenCalled();
+            expect(ModalManager.pop).toHaveBeenCalled();
         });
     });
 });
