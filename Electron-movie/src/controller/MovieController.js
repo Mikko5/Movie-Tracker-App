@@ -43,6 +43,8 @@ let searchInput = null;
 let searchBtn = null;
 let showPostersBtn = null;
 let customPosterInput = null;
+let uiThemeSelect = null;
+let themeStylesheet = null;
 let bgColorPicker = null;
 let resetBgColorBtn = null;
 let appVersionText = null;
@@ -88,6 +90,8 @@ export const initMovieController = (elements) => {
     searchBtn = elements.searchBtn;
     showPostersBtn = elements.showPostersBtn;
     customPosterInput = elements.customPosterInput;
+    uiThemeSelect = elements.uiThemeSelect;
+    themeStylesheet = elements.themeStylesheet;
     bgColorPicker = elements.bgColorPicker;
     resetBgColorBtn = elements.resetBgColorBtn;
     appVersionText = elements.appVersionText;
@@ -272,6 +276,19 @@ export const setupEventListeners = () => {
         showPostersBtn.addEventListener('click', handleShowPosters);
     }
 
+    // Interface design theme switcher (Modern Obsidian Studio vs Classic)
+    if (uiThemeSelect) {
+        uiThemeSelect.addEventListener('change', async (event) => {
+            const theme = event.target.value === 'classic' ? 'classic' : 'modern';
+            applyUiTheme(theme);
+            try {
+                await window.electronAPI.invoke('set-app-settings', { uiTheme: theme });
+            } catch (err) {
+                console.error('Failed to save UI theme:', err);
+            }
+        });
+    }
+
     // Background color picker
     if (bgColorPicker) {
         bgColorPicker.addEventListener('input', async (event) => {
@@ -293,7 +310,9 @@ export const setupEventListeners = () => {
             } catch (err) {
                 console.error('Failed to reset background color:', err);
             }
-            if (bgColorPicker) bgColorPicker.value = '#14181C';
+            if (bgColorPicker) {
+                bgColorPicker.value = document.body.dataset.theme === 'classic' ? '#14181C' : '#0D0F12';
+            }
         });
     }
 
@@ -791,6 +810,25 @@ const handleShowPosters = async () => {
 };
 
 /**
+ * Applies the selected UI theme stylesheet ('modern' Obsidian Studio or 'classic').
+ * @param {'modern'|'classic'} theme
+ */
+export const applyUiTheme = (theme) => {
+    const normalized = theme === 'classic' ? 'classic' : 'modern';
+    document.body.dataset.theme = normalized;
+    const linkEl = themeStylesheet || document.getElementById('theme-stylesheet');
+    if (linkEl) {
+        linkEl.setAttribute('href', normalized === 'classic' ? '../styles/style.classic.css' : '../styles/style.css');
+    }
+    if (uiThemeSelect) {
+        uiThemeSelect.value = normalized;
+    }
+    if (bgColorPicker && !document.body.style.backgroundColor) {
+        bgColorPicker.value = normalized === 'classic' ? '#14181C' : '#0D0F12';
+    }
+};
+
+/**
  * Loads the application state and initializes the view
  */
 export const loadApp = async () => {
@@ -808,6 +846,8 @@ export const loadApp = async () => {
     if (apiKey) {
         ApiService.setApiKey(apiKey);
     }
+
+    applyUiTheme(appSettings && appSettings.uiTheme ? appSettings.uiTheme : 'modern');
 
     if (appSettings && appSettings.customBgColor) {
         document.body.style.backgroundColor = appSettings.customBgColor;

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://tmdb-proxy.movie-feed.workers.dev https://api.themoviedb.org;">
     <title>My Movie Tracker</title>
-    <link rel="stylesheet" href="../styles/style.css">
+    <link id="theme-stylesheet" rel="stylesheet" href="../styles/style.css">
     <link rel="modulepreload" href="../../app.js">
     <link rel="modulepreload" href="../../model/MovieModel.js">
     <link rel="modulepreload" href="../../model/ApiService.js">
@@ -34,8 +34,8 @@
         <div id="message-box"></div>
 
         <div id="search-overlay" class="search-overlay-hidden">
-            <button id="close-search-btn" class="close-btn">&times;</button>
             <div class="search-modal-content">
+                <button id="close-search-btn" class="close-btn">&times;</button>
                 <div class="search-section">
                     <input type="text" id="search-input" placeholder="Search for a movie title...">
                     <button id="search-btn">Clear</button>
@@ -267,9 +267,18 @@
                 </div>
 
                 <div class="setting-item" style="margin-top: 20px; border-top: 1px solid #333; padding-top: 20px;">
+                    <label for="ui-theme-select">Interface Design:</label>
+                    <select id="ui-theme-select">
+                        <option value="modern">Obsidian Studio (Modern)</option>
+                        <option value="classic">Classic Design (Original)</option>
+                    </select>
+                    <p class="setting-description" style="margin-top: 5px;">Switch between the modern Obsidian Studio design and the original Classic layout.</p>
+                </div>
+
+                <div class="setting-item" style="margin-top: 20px; border-top: 1px solid #333; padding-top: 20px;">
                     <label>Background Color:</label>
                     <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center;">
-                        <input type="color" id="bg-color-picker" value="#14181C" style="cursor: pointer; padding: 0; border: none; width: 40px; height: 40px; background: none; flex-shrink: 0;">
+                        <input type="color" id="bg-color-picker" value="#0D0F12" style="cursor: pointer; padding: 0; border: none; width: 40px; height: 40px; background: none; flex-shrink: 0;">
                         <button id="reset-bg-color-btn" style="padding: 8px 16px;">Reset Default</button>
                     </div>
                     <p class="setting-description" style="margin-top: 5px;">Choose a custom background color.</p>

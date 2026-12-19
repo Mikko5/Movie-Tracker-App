@@ -234,7 +234,7 @@ describe('MovieController', () => {
         let detailsCloseBtn, cancelBtn, infoCloseBtn;
         let settingsBtn, settingsCloseBtn, todayBtn;
         let watchDateInput, selectSaveLocationBtn, showPostersBtn;
-        let bgColorPicker, resetBgColorBtn;
+        let bgColorPicker, resetBgColorBtn, uiThemeSelect, themeStylesheet;
         let selectBackupLocationBtn, backupNowBtn, restoreBackupBtn;
         let backupFolderDisplay, backupStatusDisplay;
         let openBackupModalBtn, backupCloseBtn, removeBackupFolderBtn, toggleAutoBackupCheckbox, exportSnapshotBtn;
@@ -257,6 +257,11 @@ describe('MovieController', () => {
             bgColorPicker = document.createElement('input');
             bgColorPicker.type = 'color';
             resetBgColorBtn = document.createElement('button');
+            uiThemeSelect = document.createElement('select');
+            uiThemeSelect.innerHTML = '<option value="modern">Obsidian Studio</option><option value="classic">Classic</option>';
+            themeStylesheet = document.createElement('link');
+            themeStylesheet.id = 'theme-stylesheet';
+            themeStylesheet.setAttribute('href', '../styles/style.css');
             selectBackupLocationBtn = document.createElement('button');
             backupNowBtn = document.createElement('button');
             restoreBackupBtn = document.createElement('button');
@@ -296,6 +301,8 @@ describe('MovieController', () => {
                 backupFolderDisplay,
                 backupStatusDisplay,
                 showPostersBtn,
+                uiThemeSelect,
+                themeStylesheet,
                 bgColorPicker,
                 resetBgColorBtn,
                 customPosterInput: document.createElement('input')
@@ -379,7 +386,28 @@ describe('MovieController', () => {
 
             expect(document.body.style.backgroundColor).toBe('');
             expect(setSettingsSpy).toHaveBeenCalledWith('set-app-settings', { customBgColor: null });
-            expect(bgColorPicker.value).toBe('#14181c'); // Browsers usually lowercase color values, original was #14181C
+            expect(bgColorPicker.value).toBe('#0d0f12');
+            setSettingsSpy.mockRestore();
+        });
+
+        test('uiThemeSelect switches stylesheet between modern and classic and saves to app settings', async () => {
+            const setSettingsSpy = jest.spyOn(window.electronAPI, 'invoke').mockResolvedValue({ success: true });
+
+            uiThemeSelect.value = 'classic';
+            uiThemeSelect.dispatchEvent(new Event('change'));
+            await new Promise(process.nextTick);
+
+            expect(themeStylesheet.getAttribute('href')).toBe('../styles/style.classic.css');
+            expect(document.body.dataset.theme).toBe('classic');
+            expect(setSettingsSpy).toHaveBeenCalledWith('set-app-settings', { uiTheme: 'classic' });
+
+            uiThemeSelect.value = 'modern';
+            uiThemeSelect.dispatchEvent(new Event('change'));
+            await new Promise(process.nextTick);
+
+            expect(themeStylesheet.getAttribute('href')).toBe('../styles/style.css');
+            expect(document.body.dataset.theme).toBe('modern');
+            expect(setSettingsSpy).toHaveBeenCalledWith('set-app-settings', { uiTheme: 'modern' });
             setSettingsSpy.mockRestore();
         });
 

@@ -605,7 +605,16 @@ ipcMain.handle('get-app-settings', async () => {
 ipcMain.handle('set-app-settings', async (event, settings) => {
     try {
         const settingsPath = path.join(app.getPath('userData'), 'appSettings.json');
-        fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+        let existing = {};
+        if (fs.existsSync(settingsPath)) {
+            try {
+                existing = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) || {};
+            } catch (_) {
+                existing = {};
+            }
+        }
+        const merged = { ...existing, ...(settings || {}) };
+        fs.writeFileSync(settingsPath, JSON.stringify(merged, null, 2), 'utf8');
         return { success: true };
     } catch (err) {
         console.error('Failed to save app settings:', err);
