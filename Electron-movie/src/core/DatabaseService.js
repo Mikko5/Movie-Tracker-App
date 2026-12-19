@@ -758,19 +758,70 @@ class DatabaseService {
     }
 
     /**
+     * Validates that a candidate SQLite file is readable, passes integrity check,
+     * and contains the expected `media_items` table.
+     * @param {string} filePath
+     * @returns {{ valid: boolean, error?: string }}
+     */
+    validateBackupFile(filePath) {
+        if (!filePath || !fs.existsSync(filePath)) {
+            return { valid: false, error: 'Source backup file does not exist.' };
+        }
+
+        let testDb = null;
+        try {
+            testDb = new Database(filePath, { readonly: true, fileMustExist: true });
+
+            const integrity = testDb.pragma('quick_check', { simple: true });
+            if (integrity !== 'ok') {
+                return { valid: false, error: 'Selected backup file failed SQLite integrity check.' };
+            }
+
+            const tableRow = testDb
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'media_items'")
+                .get();
+            if (!tableRow) {
+                return { valid: false, error: 'Selected file is not a valid Movie Tracker database (missing media_items table).' };
+            }
+
+            return { valid: true };
+        } catch (err) {
+            return { valid: false, error: `Selected file is not a valid SQLite database: ${err.message}` };
+        } finally {
+            if (testDb) {
+                try { testDb.close(); } catch (_) { }
+            }
+        }
+    }
+
+    /**
      * Restores the database from a given SQLite backup file.
+     * Validates the candidate file before touching the active database and
+     * saves a `.pre-restore.bak` copy of the current database.
      * @param {string} sourceBackupFile
      */
     restoreDatabase(sourceBackupFile) {
-        if (!fs.existsSync(sourceBackupFile)) {
-            return { error: 'Source backup file does not exist.' };
+        const validation = this.validateBackupFile(sourceBackupFile);
+        if (!validation.valid) {
+            return { error: validation.error };
         }
 
         try {
-            // Close current connection
+            // Checkpoint and create a safety copy of the current database before replacing
             if (this.db) {
+                try {
+                    this.db.pragma('wal_checkpoint(TRUNCATE)');
+                } catch (_) { }
                 this.db.close();
                 this.db = null;
+            }
+
+            if (fs.existsSync(this.dbPath)) {
+                try {
+                    fs.copyFileSync(this.dbPath, `${this.dbPath}.pre-restore.bak`);
+                } catch (bakErr) {
+                    console.warn('Could not create pre-restore backup copy:', bakErr.message);
+                }
             }
 
             // Remove any dangling -wal or -shm files
@@ -779,7 +830,7 @@ class DatabaseService {
             if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
             if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
 
-            // Copy backup file over active DB
+            // Copy validated backup file over active DB
             fs.copyFileSync(sourceBackupFile, this.dbPath);
 
             // Re-open DB

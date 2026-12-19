@@ -448,4 +448,51 @@ describe('DatabaseService', () => {
             DatabaseService.deleteMedia(all[0].entryId);
         });
     });
+
+    describe('restoreDatabase validation', () => {
+        test('rejects non-SQLite / corrupted files without modifying active database', () => {
+            DatabaseService.insertMedia({ entryId: 'keep-me-1', title: 'Keep Me Safe' });
+
+            const badFile = path.join(TEST_DIR, 'corrupted.db');
+            fs.writeFileSync(badFile, 'this is not a sqlite database at all', 'utf8');
+
+            const res = DatabaseService.restoreDatabase(badFile);
+            expect(res.error).toMatch(/not a valid SQLite database/i);
+            expect(DatabaseService.getMediaById('keep-me-1')).not.toBeNull();
+
+            DatabaseService.deleteMedia('keep-me-1');
+        });
+
+        test('rejects valid SQLite file that is missing media_items table', () => {
+            DatabaseService.insertMedia({ entryId: 'keep-me-2', title: 'Still Safe' });
+
+            const Database = require('better-sqlite3');
+            const wrongSchemaFile = path.join(TEST_DIR, 'wrong-schema.db');
+            const otherDb = new Database(wrongSchemaFile);
+            otherDb.exec('CREATE TABLE other_table (id INTEGER PRIMARY KEY, name TEXT)');
+            otherDb.close();
+
+            const res = DatabaseService.restoreDatabase(wrongSchemaFile);
+            expect(res.error).toMatch(/missing media_items table/i);
+            expect(DatabaseService.getMediaById('keep-me-2')).not.toBeNull();
+
+            DatabaseService.deleteMedia('keep-me-2');
+        });
+
+        test('creates pre-restore.bak copy when restoring a valid backup', async () => {
+            DatabaseService.insertMedia({ entryId: 'before-restore', title: 'Before Restore' });
+            const validBackup = path.join(TEST_DIR, 'valid-restore-snapshot.db');
+            await DatabaseService.exportDatabase(validBackup);
+
+            DatabaseService.insertMedia({ entryId: 'extra-movie', title: 'Extra Movie' });
+
+            const res = DatabaseService.restoreDatabase(validBackup);
+            expect(res.success).toBe(true);
+            expect(fs.existsSync(`${DatabaseService.dbPath}.pre-restore.bak`)).toBe(true);
+            expect(DatabaseService.getMediaById('before-restore')).not.toBeNull();
+            expect(DatabaseService.getMediaById('extra-movie')).toBeNull();
+
+            DatabaseService.deleteMedia('before-restore');
+        });
+    });
 });
