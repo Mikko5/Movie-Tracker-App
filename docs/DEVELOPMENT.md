@@ -137,9 +137,10 @@ Build settings are in `package.json`:
 This application features an end-to-end automated update pipeline using **GitHub Actions** and **electron-updater**.
 
 ### CI/CD Pipeline (GitHub Actions)
-1. **Trigger**: Whenever you push code directly to the `main` branch, the `.github/workflows/release.yml` workflow takes over.
-2. **Auto-Tagging (No Code Commits!)**: The workflow finds your latest Git tag, increases the patch version (e.g., `v1.0.0` -> `v1.0.1`), updates the build files in memory, and pushes **only the new tag** back to GitHub. The GitHub token must have `contents: write` permissions to push this tag.
-3. **Publishing**: It then builds the Windows executable (`electron-builder -- -p always`) and publishes it as a GitHub Release attached to that new tag. For `electron-updater` to discover the release, `package.json` must have `"releaseType": "release"` to prevent it from being hidden as a Draft.
+1. **Trigger**: Manually triggered from the GitHub Actions tab (`workflow_dispatch`) in `.github/workflows/release.yml`, where you choose the version bump type (`patch`, `minor`, or `major`).
+2. **Test Verification**: Installs dependencies and runs both the Electron Jest test suite and the Cloudflare Worker test suite before creating any tags or releases.
+3. **Auto-Tagging (No Code Commits!)**: Finds the latest Git tag, bumps the selected version component (e.g., `v1.0.0` -> `v1.0.1`), updates `package.json` in memory, and pushes **only the new tag** back to GitHub (`contents: write` permission).
+4. **Publishing**: Builds the Windows NSIS executable (`electron-builder -- -p always`) and publishes it as a GitHub Release attached to that new tag.
 
 ### How the Auto-Updater Works Functionally
 When a user launches the compiled application (Production mode), the auto-updater kicks in silently:

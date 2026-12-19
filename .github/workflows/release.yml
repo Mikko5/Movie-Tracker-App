@@ -36,6 +36,18 @@ jobs:
         with:
           node-version: 20
 
+      - name: Install Dependencies
+        working-directory: Electron-movie
+        run: npm ci
+
+      - name: Run Electron Unit Tests
+        working-directory: Electron-movie
+        run: npm test
+
+      - name: Run Cloudflare Worker Tests
+        working-directory: cloudflare-worker
+        run: npm test
+
       - name: Bump Version and Tag
         working-directory: Electron-movie
         shell: bash
@@ -72,10 +84,6 @@ jobs:
           # Tag the current commit and push the tag
           git tag "v$NEW_VERSION"
           git push origin "v$NEW_VERSION"
-
-      - name: Install Dependencies
-        working-directory: Electron-movie
-        run: npm ci
 
       - name: Build and Publish Release
         working-directory: Electron-movie
