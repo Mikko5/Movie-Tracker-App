@@ -36,6 +36,6 @@ The documentation has been split into several specific files for easier reading:
 4. **[Letterboxd Sync Integration](../docs/LETTERBOXD_SYNC.md)**
    - How the 1-way Letterboxd Sync works
    - Backend Architecture & RSS Parsing
-   - High-Water Mark Logic (last 50 movies via RSS)
+   - Deduplication & RSS Feed Limits (currently last 10 movies via Letterboxd RSS; full history via Bulk ZIP Import)
 
 Enjoy maintaining your personal movie library with this Electron tracker!

@@ -11,7 +11,7 @@ Letterboxd offers two ways to access user diary history:
 | Capability | RSS Sync | Bulk ZIP Export Import |
 |---|---|---|
 | **Source** | `https://letterboxd.com/{username}/rss/` | `https://letterboxd.com/user/exportdata/` (ZIP) |
-| **History Scope** | Capped at **50 most recent items** | **Entire user diary & review history** |
+| **History Scope** | Capped by Letterboxd (currently **10 most recent items**) | **Entire user diary & review history** |
 | **Reviews** | Snippets only | Complete multiline reviews from `reviews.csv` |
 | **Watched Date** | `letterboxd:watchedDate` | Strict `Watched Date` column from `diary.csv` |
 | **Tags / Format** | N/A | Maps `cinema` to `Cinema`, etc. |
@@ -104,7 +104,7 @@ To prevent duplicate entries between RSS sync and Bulk ZIP imports without slow 
 The application fetches the RSS feed directly from `https://letterboxd.com/{username}/rss/` using `fast-xml-parser`.
 
 ### 2. Cross-Referencing & RSS Limit
-- Letterboxd RSS is capped by Letterboxd to the **last 50 items**.
+- Letterboxd RSS is capped server-side by Letterboxd (currently the **last 10 items**; historically up to 50). Use **Bulk ZIP Import** to backfill older entries.
 - When syncing, the application cross-references every RSS item's `<guid>` with the local SQLite database.
 - It also cross-checks decoded Base62 IDs, preventing duplicates if the movies were previously imported via Bulk ZIP.
 
