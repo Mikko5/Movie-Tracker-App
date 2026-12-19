@@ -799,28 +799,47 @@ export const loadApp = async () => {
         searchBtn: document.getElementById('search-btn')
     };
 
-    const apiKey = await MovieModel.loadState(showMessage, elements);
+    // Critical path: load movie library and custom background color in parallel
+    const [apiKey, appSettings] = await Promise.all([
+        MovieModel.loadState(showMessage, elements),
+        window.electronAPI.invoke('get-app-settings').catch(() => ({}))
+    ]);
+
     if (apiKey) {
         ApiService.setApiKey(apiKey);
     }
 
-    // Check if in development mode
-    const isDev = await window.electronAPI.invoke('is-dev');
-    const saveLocBtn = document.getElementById('select-save-location-btn');
-    if (isDev && saveLocBtn) {
-        saveLocBtn.disabled = true;
-        saveLocBtn.textContent = 'Save Location (Fixed in Dev)';
-        saveLocBtn.title = 'Save location is hardcoded in development mode.';
-        saveLocBtn.style.opacity = '0.5';
-        saveLocBtn.style.cursor = 'not-allowed';
+    if (appSettings && appSettings.customBgColor) {
+        document.body.style.backgroundColor = appSettings.customBgColor;
+        if (bgColorPicker) {
+            bgColorPicker.value = appSettings.customBgColor;
+        }
     }
 
-    // Fetch and display app version and setup auto-updater UI
-    if (appVersionText) {
-        try {
-            const version = await window.electronAPI.invoke('get-app-version');
-            const isPackaged = await window.electronAPI.invoke('is-packaged');
-            
+    // Paint visible movie cards immediately; populate hidden filter dropdowns & settings after first paint
+    refreshView();
+
+    // Defer non-critical hidden filter dropdowns, settings, updater, rating dropdown, and backup UI hydration
+    const hydrateNonCriticalUI = async () => {
+        FilterController.refreshFilters();
+        initCustomRatingDropdown();
+
+        const [isDev, version, isPackaged] = await Promise.all([
+            window.electronAPI.invoke('is-dev').catch(() => false),
+            appVersionText ? window.electronAPI.invoke('get-app-version').catch(() => null) : Promise.resolve(null),
+            appVersionText ? window.electronAPI.invoke('is-packaged').catch(() => false) : Promise.resolve(false)
+        ]);
+
+        const saveLocBtn = document.getElementById('select-save-location-btn');
+        if (isDev && saveLocBtn) {
+            saveLocBtn.disabled = true;
+            saveLocBtn.textContent = 'Save Location (Fixed in Dev)';
+            saveLocBtn.title = 'Save location is hardcoded in development mode.';
+            saveLocBtn.style.opacity = '0.5';
+            saveLocBtn.style.cursor = 'not-allowed';
+        }
+
+        if (appVersionText && version !== null) {
             if (!isPackaged) {
                 appVersionText.textContent = `Version: main`;
                 if (checkUpdateBtn) checkUpdateBtn.style.display = 'none';
@@ -828,27 +847,14 @@ export const loadApp = async () => {
             } else {
                 appVersionText.textContent = `Version: ${version}`;
             }
-        } catch (e) {
-            console.error('Failed to get app version:', e);
         }
+
+        await refreshBackupUI();
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => { hydrateNonCriticalUI(); });
+    } else {
+        hydrateNonCriticalUI();
     }
-
-    // Load custom background color
-    try {
-        const appSettings = await window.electronAPI.invoke('get-app-settings');
-        if (appSettings && appSettings.customBgColor) {
-            document.body.style.backgroundColor = appSettings.customBgColor;
-            if (bgColorPicker) {
-                bgColorPicker.value = appSettings.customBgColor;
-            }
-        }
-    } catch (err) {
-        console.error('Failed to load custom background color:', err);
-    }
-
-    // Refresh backup settings UI
-    await refreshBackupUI();
-
-    initCustomRatingDropdown();
-    refreshFiltersAndView();
 };

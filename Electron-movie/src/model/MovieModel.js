@@ -48,8 +48,12 @@ export const setCurrentFilterFormat = (format) => { currentFilterFormat = format
 export const loadState = async (showMessage, elements) => {
     const { searchInput, searchBtn } = elements;
 
-    // Load movies from database via IPC
-    const movies = await window.electronAPI.invoke('read-json');
+    // Fetch movies and optional API key in parallel instead of sequentially
+    const [movies, tmdbApiKey] = await Promise.all([
+        window.electronAPI.invoke('read-json'),
+        window.electronAPI.invoke('get-api-key').catch(() => null)
+    ]);
+
     if (Array.isArray(movies)) {
         watchedMovies = movies;
     } else {
@@ -61,14 +65,6 @@ export const loadState = async (showMessage, elements) => {
     if (searchInput) searchInput.disabled = false;
     if (searchBtn) searchBtn.disabled = false;
 
-    // Optional legacy local API key check (no error displayed if omitted)
-    let tmdbApiKey = null;
-    try {
-        tmdbApiKey = await window.electronAPI.invoke('get-api-key');
-    } catch (e) {
-        // Ignored in proxy mode
-    }
-
     // Reset filters on load
     currentSort = 'date-desc';
     currentFilterGenre = 'all';
@@ -76,7 +72,7 @@ export const loadState = async (showMessage, elements) => {
     currentFilterYear = 'all';
     currentFilterFormat = 'all';
 
-    return tmdbApiKey;
+    return tmdbApiKey || null;
 };
 
 /**
@@ -155,13 +151,19 @@ export const getFilteredAndSortedMovies = () => {
         return matchesGenre && matchesDirector && matchesYear && matchesFormat;
     });
 
-    // Sort the filtered movies
+    // Sort the filtered movies (lexicographical ISO date sort avoids O(N log N) Date allocations)
     filteredMovies.sort((a, b) => {
         switch (currentSort) {
-            case 'date-desc':
-                return new Date(b.watchDate) - new Date(a.watchDate);
-            case 'date-asc':
-                return new Date(a.watchDate) - new Date(b.watchDate);
+            case 'date-desc': {
+                const da = a.watchDate || '';
+                const db = b.watchDate || '';
+                return db > da ? 1 : db < da ? -1 : 0;
+            }
+            case 'date-asc': {
+                const da = a.watchDate || '';
+                const db = b.watchDate || '';
+                return da > db ? 1 : da < db ? -1 : 0;
+            }
             case 'rating-desc':
                 return (b.userRating || 0) - (a.userRating || 0);
             case 'rating-asc':

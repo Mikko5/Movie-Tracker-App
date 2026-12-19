@@ -22,6 +22,7 @@ process.on('unhandledRejection', (reason) => {
 
 
 let mainWindow = null;
+let prefetchedStartupMedia = null;
 
 const DatabaseService = require('./DatabaseService');
 
@@ -40,6 +41,9 @@ if (process.env.NODE_ENV === 'development') {
         });
     } catch (_) { }
 }
+
+// Eliminate cold GPU/Dawn shader-cache process spawn overhead on Windows while preserving DWM compositing
+app.disableHardwareAcceleration();
 
 // Set isolated settings paths for development vs production
 if (!app.isPackaged) {
@@ -70,6 +74,25 @@ const getUserDataPath = () => {
 
 let jsonPath = getUserDataPath();
 
+// Initialize SQLite and pre-fetch movie list in parallel with Chromium's pre-ready engine boot
+DatabaseService.init({
+    isDev: process.env.NODE_ENV === 'development',
+    userDataPath: app.getPath('userData'),
+    dataDir: path.join(__dirname, '..', '..', 'data'),
+    legacyJsonPath: jsonPath,
+    statusCallback: (data) => {
+        BrowserWindow.getAllWindows().forEach(win => {
+            win.webContents.send('backup-status', data);
+        });
+    }
+});
+
+try {
+    prefetchedStartupMedia = DatabaseService.getAllMedia();
+} catch (_) {
+    prefetchedStartupMedia = null;
+}
+
 
 function createWindow() {
     mainWindow = new BrowserWindow({
@@ -80,7 +103,10 @@ function createWindow() {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false,
-            sandbox: false
+            sandbox: false,
+            spellcheck: false,
+            backgroundThrottling: false,
+            v8CacheOptions: 'code'
         }
     });
 
@@ -115,19 +141,6 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-    // Initialize SQLite DatabaseService
-    DatabaseService.init({
-        isDev: process.env.NODE_ENV === 'development',
-        userDataPath: app.getPath('userData'),
-        dataDir: path.join(__dirname, '..', '..', 'data'),
-        legacyJsonPath: getUserDataPath(),
-        statusCallback: (data) => {
-            BrowserWindow.getAllWindows().forEach(win => {
-                win.webContents.send('backup-status', data);
-            });
-        }
-    });
-
     createWindow();
 
     // Automatically check for updates on startup (only in production)
@@ -140,6 +153,13 @@ app.whenReady().then(() => {
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {
             createWindow();
+
+    // Pre-fetch movie list in main process while BrowserWindow loads movielist.html in parallel
+    try {
+        prefetchedStartupMedia = DatabaseService.getAllMedia();
+    } catch (_) {
+        prefetchedStartupMedia = null;
+    }
         }
     });
 });
@@ -320,6 +340,11 @@ ipcMain.on('open-external-link', (event, url) => {
 
 ipcMain.handle('db:get-all', async (event, mediaType) => {
     try {
+        if (!mediaType && prefetchedStartupMedia !== null) {
+            const cached = prefetchedStartupMedia;
+            prefetchedStartupMedia = null;
+            return cached;
+        }
         return DatabaseService.getAllMedia(mediaType);
     } catch (err) {
         console.error('db:get-all failed:', err);
@@ -384,6 +409,11 @@ ipcMain.handle('db:sync-media', async (event, movies) => {
 // Backward-compatibility wrappers for read-json / write-json
 ipcMain.handle('read-json', async () => {
     try {
+        if (prefetchedStartupMedia !== null) {
+            const cached = prefetchedStartupMedia;
+            prefetchedStartupMedia = null;
+            return cached;
+        }
         return DatabaseService.getAllMedia();
     } catch (err) {
         console.error('read-json proxy failed:', err);
@@ -393,6 +423,7 @@ ipcMain.handle('read-json', async () => {
 
 ipcMain.handle('write-json', async (event, newData) => {
     try {
+        prefetchedStartupMedia = null;
         if (Array.isArray(newData)) {
             DatabaseService.syncMediaList(newData);
         }

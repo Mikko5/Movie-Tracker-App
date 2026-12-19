@@ -281,6 +281,8 @@ h1 {
     position: relative;
     cursor: pointer;
     transition: all 0.3s ease;
+    content-visibility: auto;
+    contain-intrinsic-size: 180px 330px;
 }
 
 .movie-card:hover {
@@ -295,6 +297,8 @@ h1 {
 .movie-card img {
     width: 100%;
     height: auto;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
     display: block;
     border-radius: 8px;
     border: 2px solid var(--border-color);
@@ -310,7 +314,7 @@ h1 {
     font-size: 1rem;
     font-weight: 500;
     color: #fff;
-    margin: 0;
+    margin: 0 6px 0 0;
     display: inline;
 }
 
@@ -1111,4 +1115,4 @@ select option {
     margin: 0;
     color: #888;
     font-size: 0.8rem;
-}
+}

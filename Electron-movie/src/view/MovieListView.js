@@ -15,6 +15,14 @@ let filterFormatSelect = null;
 let filterPanel = null;
 let sortSelect = null;
 
+// Progressive viewport rendering state
+const INITIAL_RENDER_COUNT = 60;
+const CHUNK_RENDER_SIZE = 60;
+let activeMoviesList = [];
+let renderedCount = 0;
+let listObserver = null;
+let listSentinel = null;
+
 /**
  * Initialize MovieListView with DOM elements
  * @param {Object} elements - Object containing DOM element references
@@ -104,31 +112,22 @@ export const renderFilters = (watchedMovies, currentFilters) => {
 };
 
 /**
- * Renders the movies from the array to the DOM.
- * @param {Array} movies - Filtered and sorted movies array
- * @param {Object} [options={}] - Render options
- * @param {boolean} [options.preserveScroll=false] - Whether to preserve current scroll position
+ * Helper to resolve poster URL (supports both full https:// URLs and TMDB relative paths).
  */
-export const renderMovies = (movies, options = {}) => {
-    const { preserveScroll = false } = options;
-    const prevScrollY = (preserveScroll && typeof window !== 'undefined')
-        ? (window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0)
-        : 0;
+const resolvePosterUrl = (poster) => {
+    if (!poster) return null;
+    if (/^https?:\/\//i.test(poster)) return poster;
+    return `${MOVIE_LIST_IMAGE_BASE_URL}${poster}`;
+};
 
-    // Prevent container height collapse during re-rendering
-    if (movieList && preserveScroll && movieList.offsetHeight > 0) {
-        movieList.style.minHeight = `${movieList.offsetHeight}px`;
-    }
-
-    if (movies.length === 0) {
-        movieList.innerHTML = `<p style="text-align: center; color: #aaa;">No movies match the current filter/sort options.</p>`;
-        if (movieList) movieList.style.minHeight = '';
-        return;
-    }
-
+/**
+ * Builds a DocumentFragment containing movie cards for slice [startIndex, endIndex).
+ */
+const buildMovieCardsFragment = (movies, startIndex, endIndex, starTemplateCache) => {
     const fragment = document.createDocumentFragment();
 
-    movies.forEach((movie) => {
+    for (let i = startIndex; i < endIndex; i++) {
+        const movie = movies[i];
         const movieCard = document.createElement('li');
         movieCard.classList.add('movie-card');
         movieCard.dataset.entryId = movie.entryId;
@@ -136,12 +135,6 @@ export const renderMovies = (movies, options = {}) => {
         const watchDate = movie.watchDate ? formatDateDMY(movie.watchDate) : 'N/A';
         const releaseYear = movie.release_date ? movie.release_date.substring(0, 4) : 'N/A';
 
-        // Build URLs (support both full https:// URLs and TMDB relative paths)
-        const resolvePosterUrl = (poster) => {
-            if (!poster) return null;
-            if (/^https?:\/\//i.test(poster)) return poster;
-            return `${MOVIE_LIST_IMAGE_BASE_URL}${poster}`;
-        };
         const customPosterUrl = resolvePosterUrl(movie.customPoster);
         const originalPosterUrl = resolvePosterUrl(movie.poster_path);
         const placeholderUrl = `${PLACEHOLDER_BASE_URL}/300x450/303030/dcdcdc?text=${encodeURIComponent(movie.title || '')}`;
@@ -170,7 +163,14 @@ export const renderMovies = (movies, options = {}) => {
         const ratingDiv = document.createElement('div');
         ratingDiv.className = 'rating-stars-card';
         if (movie.userRating) {
-            ratingDiv.innerHTML = renderStarsHtml(movie.userRating, true);
+            let cachedStars = starTemplateCache.get(movie.userRating);
+            if (!cachedStars) {
+                const tpl = document.createElement('div');
+                tpl.innerHTML = renderStarsHtml(movie.userRating, true);
+                cachedStars = tpl;
+                starTemplateCache.set(movie.userRating, cachedStars);
+            }
+            ratingDiv.append(...Array.from(cachedStars.childNodes, n => n.cloneNode(true)));
         } else {
             ratingDiv.style.height = '1.2rem';
         }
@@ -185,7 +185,64 @@ export const renderMovies = (movies, options = {}) => {
         movieCard.appendChild(infoDiv);
 
         fragment.appendChild(movieCard);
-    });
+    }
+
+    return fragment;
+};
+
+/**
+ * Disconnects any active IntersectionObserver for incremental rendering.
+ */
+const cleanupListObserver = () => {
+    if (listObserver) {
+        listObserver.disconnect();
+        listObserver = null;
+    }
+    if (listSentinel && listSentinel.parentNode) {
+        listSentinel.parentNode.removeChild(listSentinel);
+    }
+    listSentinel = null;
+};
+
+/**
+ * Renders the movies from the array to the DOM.
+ * Uses viewport-first incremental rendering for large libraries (> 60 movies)
+ * so initial app open paints in milliseconds while scrolling loads more seamlessly.
+ * @param {Array} movies - Filtered and sorted movies array
+ * @param {Object} [options={}] - Render options
+ * @param {boolean} [options.preserveScroll=false] - Whether to preserve current scroll position
+ */
+export const renderMovies = (movies, options = {}) => {
+    const { preserveScroll = false } = options;
+    const prevScrollY = (preserveScroll && typeof window !== 'undefined')
+        ? (window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0)
+        : 0;
+    const prevRenderedCount = preserveScroll ? renderedCount : 0;
+
+    cleanupListObserver();
+
+    // Prevent container height collapse during re-rendering
+    if (movieList && preserveScroll && movieList.offsetHeight > 0) {
+        movieList.style.minHeight = `${movieList.offsetHeight}px`;
+    }
+
+    if (movies.length === 0) {
+        activeMoviesList = [];
+        renderedCount = 0;
+        movieList.innerHTML = `<p style="text-align: center; color: #aaa;">No movies match the current filter/sort options.</p>`;
+        if (movieList) movieList.style.minHeight = '';
+        return;
+    }
+
+    activeMoviesList = movies;
+    const starTemplateCache = new Map();
+    const supportsIncremental = typeof IntersectionObserver !== 'undefined' && movies.length > INITIAL_RENDER_COUNT;
+    const initialCount = supportsIncremental
+        ? Math.min(movies.length, Math.max(INITIAL_RENDER_COUNT, prevRenderedCount))
+        : movies.length;
+
+    const fragment = buildMovieCardsFragment(movies, 0, initialCount, starTemplateCache);
+    renderedCount = initialCount;
 
     if (movieList.replaceChildren) {
         movieList.replaceChildren(fragment);
@@ -194,23 +251,41 @@ export const renderMovies = (movies, options = {}) => {
         movieList.appendChild(fragment);
     }
 
+    // Attach IntersectionObserver sentinel for seamless loading of remaining chunks
+    if (supportsIncremental && renderedCount < movies.length) {
+        listSentinel = document.createElement('li');
+        listSentinel.className = 'movie-list-sentinel';
+        listSentinel.setAttribute('aria-hidden', 'true');
+        listSentinel.style.height = '1px';
+        listSentinel.style.gridColumn = '1 / -1';
+        movieList.appendChild(listSentinel);
+
+        listObserver = new IntersectionObserver((entries) => {
+            if (!entries.some(e => e.isIntersecting)) return;
+            if (renderedCount >= activeMoviesList.length) {
+                cleanupListObserver();
+                return;
+            }
+            const nextEnd = Math.min(renderedCount + CHUNK_RENDER_SIZE, activeMoviesList.length);
+            const nextFragment = buildMovieCardsFragment(activeMoviesList, renderedCount, nextEnd, starTemplateCache);
+            renderedCount = nextEnd;
+            if (listSentinel && listSentinel.parentNode === movieList) {
+                movieList.insertBefore(nextFragment, listSentinel);
+            } else {
+                movieList.appendChild(nextFragment);
+            }
+            if (renderedCount >= activeMoviesList.length) {
+                cleanupListObserver();
+            }
+        }, { rootMargin: '800px 0px' });
+
+        listObserver.observe(listSentinel);
+    }
+
     // Reset minHeight lock
     if (movieList) {
         movieList.style.minHeight = '';
     }
-
-    // Adjust year margin for all cards
-    movieList.querySelectorAll('.movie-card').forEach((movieCard) => {
-        const titleEl = movieCard.querySelector('.movie-card-title');
-        const yearEl = movieCard.querySelector('.movie-card-year');
-        if (titleEl && yearEl) {
-            if (titleEl.offsetTop === yearEl.offsetTop) {
-                yearEl.style.marginLeft = '6px';
-            } else {
-                yearEl.style.marginLeft = '0';
-            }
-        }
-    });
 
     // Restore scroll position
     if (preserveScroll && prevScrollY > 0 && typeof window !== 'undefined' && window.scrollTo) {

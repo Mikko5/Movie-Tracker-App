@@ -40,6 +40,7 @@ class DatabaseService {
             fs.mkdirSync(dbDir, { recursive: true });
         }
 
+        const dbExisted = fs.existsSync(this.dbPath) && fs.statSync(this.dbPath).size > 0;
         this.db = new Database(this.dbPath);
 
         // Performance & concurrency settings
@@ -49,8 +50,10 @@ class DatabaseService {
         // Create media_items table
         this._createSchema();
 
-        // Migrate legacy JSON if needed
-        this._migrateLegacyJsonIfNeeded(legacyJsonPath, dataDir);
+        // Only check legacy JSON migration on fresh/empty databases
+        if (!dbExisted) {
+            this._migrateLegacyJsonIfNeeded(legacyJsonPath, dataDir);
+        }
 
         return this;
     }

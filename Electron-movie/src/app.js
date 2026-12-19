@@ -166,7 +166,7 @@ const initApp = async () => {
     MovieController.setupEventListeners();
     LetterboxdController.setupEventListeners();
 
-    // Load the application and resume any unfinished background poster enrichment
+    // Load and paint the primary movie grid immediately
     await MovieController.loadApp();
     await LetterboxdController.loadLetterboxdState();
     LetterboxdController.startBackgroundEnrichment();

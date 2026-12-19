@@ -160,6 +160,8 @@ export const initCustomRatingDropdown = () => {
 export const createPosterImage = (posterUrls, altText) => {
     let posterIndex = 0;
     const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
     img.alt = altText;
     img.src = posterUrls[posterIndex];
     img.onerror = function () {
