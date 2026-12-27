@@ -45,18 +45,28 @@ describe('TvShowModel & MediaModel', () => {
         model.setItems([
             { entryId: '1', title: 'Breaking Bad', watchStatus: 'watched', genres: ['Drama', 'Crime'], first_air_date: '2008-01-20', userRating: 5, createdAt: '2026-01-01T10:00:00Z' },
             { entryId: '2', title: 'Severance', watchStatus: 'watching', genres: ['Drama', 'Sci-Fi'], first_air_date: '2022-02-18', userRating: 4.5, createdAt: '2026-01-03T10:00:00Z' },
-            { entryId: '3', title: 'Andor', watchStatus: 'want_to_watch', genres: ['Sci-Fi'], first_air_date: '2022-09-21', userRating: 0, createdAt: '2026-01-02T10:00:00Z' }
+            { entryId: '3', title: 'Andor', watchStatus: 'want_to_watch', genres: ['Sci-Fi'], first_air_date: '2022-09-21', userRating: 0, createdAt: '2026-01-02T10:00:00Z' },
+            { entryId: '4', title: 'Dark', watchStatus: 'paused', genres: ['Sci-Fi'], first_air_date: '2017-12-01', userRating: 4, createdAt: '2026-01-04T10:00:00Z' },
+            { entryId: '5', title: 'Westworld', watchStatus: 'dropped', genres: ['Sci-Fi'], first_air_date: '2016-10-02', userRating: 2.5, createdAt: '2026-01-05T10:00:00Z' }
         ]);
 
         expect(model.getStatusCounts()).toEqual({
-            all: 3,
+            all: 5,
             watching: 1,
             watched: 1,
-            want_to_watch: 1
+            want_to_watch: 1,
+            paused: 1,
+            dropped: 1
         });
 
         model.setFilter('status', 'watching');
         expect(model.getFilteredAndSortedItems().map(s => s.title)).toEqual(['Severance']);
+
+        model.setFilter('status', 'paused');
+        expect(model.getFilteredAndSortedItems().map(s => s.title)).toEqual(['Dark']);
+
+        model.setFilter('status', 'dropped');
+        expect(model.getFilteredAndSortedItems().map(s => s.title)).toEqual(['Westworld']);
 
         model.resetFilters();
         model.setFilter('genre', 'Sci-Fi');

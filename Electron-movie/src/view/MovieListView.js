@@ -29,7 +29,9 @@ const STATUS_PILL_LABELS = {
     all: 'All',
     watching: 'Watching',
     watched: 'Watched',
-    want_to_watch: 'Want to Watch'
+    want_to_watch: 'Want to Watch',
+    paused: 'Paused',
+    dropped: 'Dropped'
 };
 
 /**

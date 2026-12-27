@@ -59,6 +59,19 @@ describe('MediaComposite', () => {
             { season_number: 1, watchStatus: 'not_watched' }
         ]);
         expect(demotedFromWatching.deriveShowStatus()).toBe('want_to_watch');
+
+        // Manual Paused / Dropped preserved on metadata refresh (preserveHoldStates) and when 0 seasons watched
+        const droppedPartial = new TvShowComposite({ entryId: 'tv-1', watchStatus: 'dropped' }, [
+            { season_number: 1, watchStatus: 'watched' },
+            { season_number: 2, watchStatus: 'not_watched' }
+        ]);
+        expect(droppedPartial.deriveShowStatus('dropped', { preserveHoldStates: true })).toBe('dropped');
+        expect(droppedPartial.deriveShowStatus('dropped')).toBe('watching');
+
+        const pausedZero = new TvShowComposite({ entryId: 'tv-1', watchStatus: 'paused' }, [
+            { season_number: 1, watchStatus: 'not_watched' }
+        ]);
+        expect(pausedZero.deriveShowStatus('paused')).toBe('paused');
     });
 
     test('uses manual Show Rating when set, otherwise falls back to average of rated seasons', () => {

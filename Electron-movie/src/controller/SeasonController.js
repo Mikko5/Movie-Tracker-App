@@ -203,7 +203,7 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
         model.updateItem(show.entryId, updatedShow);
 
         const composite = model.getComposite(updatedShow);
-        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
+        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus, { preserveHoldStates: true });
         if (derivedStatus !== updatedShow.watchStatus) {
             updatedShow = { ...updatedShow, watchStatus: derivedStatus };
             model.updateItem(show.entryId, updatedShow);
@@ -334,9 +334,9 @@ export const handleEpisodeGroupChange = async (newGroupId) => {
         };
         model.updateItem(show.entryId, updatedShow);
 
-        // Re-derive show status from new season set (e.g. adding unwatched Season 2 moves Watched -> Watching)
+        // Re-derive show status from new season set (preserving manual Paused / Dropped)
         const composite = model.getComposite(updatedShow);
-        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
+        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus, { preserveHoldStates: true });
         if (derivedStatus !== updatedShow.watchStatus) {
             updatedShow = { ...updatedShow, watchStatus: derivedStatus };
             model.updateItem(show.entryId, updatedShow);

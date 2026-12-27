@@ -133,13 +133,20 @@ export class TvShowComposite extends MediaNode {
 
     /**
      * Derives the suggested parent TV show status from child seasons while
-     * preserving non-watched status when zero seasons have been started.
+     * respecting manual hold states (Paused / Dropped) during metadata refreshes
+     * or when all seasons are unwatched.
      * @param {string|null} [currentStatus=null]
-     * @returns {'watching'|'watched'|'want_to_watch'}
+     * @param {{ preserveHoldStates?: boolean }} [options={}]
+     * @returns {'watching'|'watched'|'want_to_watch'|'paused'|'dropped'}
      */
-    deriveShowStatus(currentStatus = null) {
+    deriveShowStatus(currentStatus = null, options = {}) {
         const existing = currentStatus || this.getStatus();
+        const isHoldState = existing === 'paused' || existing === 'dropped';
+
         if (this.children.length === 0) {
+            return existing;
+        }
+        if (options && options.preserveHoldStates && isHoldState) {
             return existing;
         }
 
@@ -155,7 +162,10 @@ export class TvShowComposite extends MediaNode {
         if (watchedCount > 0) {
             return 'watching';
         }
-        // All tracked regular seasons are Not Watched -> Want to Watch
+        // Preserve manual Paused / Dropped when 0 seasons are watched; otherwise roll to Want to Watch
+        if (isHoldState) {
+            return existing;
+        }
         return 'want_to_watch';
     }
 

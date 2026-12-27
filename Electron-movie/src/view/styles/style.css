@@ -1335,6 +1335,18 @@ select option {
     border: 1px solid rgba(245, 158, 11, 0.32);
 }
 
+.status-badge--paused {
+    background: rgba(168, 85, 247, 0.16);
+    color: #C084FC;
+    border: 1px solid rgba(168, 85, 247, 0.34);
+}
+
+.status-badge--dropped {
+    background: rgba(239, 68, 68, 0.16);
+    color: #F87171;
+    border: 1px solid rgba(239, 68, 68, 0.34);
+}
+
 /* --- Search Result Edit Button (Already in Library) --- */
 .search-result-item .edit-existing-btn {
     height: 30px;

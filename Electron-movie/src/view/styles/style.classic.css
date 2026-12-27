@@ -1234,6 +1234,18 @@ select option {
     border: 1px solid rgba(255, 128, 0, 0.45);
 }
 
+.status-badge--paused {
+    background-color: rgba(168, 85, 247, 0.2);
+    color: #c084fc;
+    border: 1px solid rgba(168, 85, 247, 0.48);
+}
+
+.status-badge--dropped {
+    background-color: rgba(229, 72, 77, 0.22);
+    color: #ff6b6b;
+    border: 1px solid rgba(229, 72, 77, 0.5);
+}
+
 /* --- Search Result Edit Button (Classic) --- */
 .search-result-item .edit-existing-btn {
     padding: 8px 14px;

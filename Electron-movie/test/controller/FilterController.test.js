@@ -192,7 +192,7 @@ describe('FilterController', () => {
             expect.objectContaining({ status: 'watching' }),
             expect.objectContaining({
                 mediaType: 'tv',
-                statusCounts: { all: 1, watching: 1, watched: 0, want_to_watch: 0 }
+                statusCounts: { all: 1, watching: 1, watched: 0, want_to_watch: 0, paused: 0, dropped: 0 }
             })
         );
         expect(mockRefreshCallback).toHaveBeenCalled();

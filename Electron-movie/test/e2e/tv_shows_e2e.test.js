@@ -188,7 +188,7 @@ async function runTests() {
         assert.strictEqual(await page.locator('#edit-btn').isVisible(), false);
         assert.strictEqual(await page.locator('#info-change-poster-btn').isVisible(), true);
 
-        // Update status inline via Status popover -> verify ALL 3 options (including Want to Watch) are unclipped & clickable
+        // Update status inline via Status popover -> verify ALL 5 options (Watching, Watched, Want to Watch, Paused, Dropped) are unclipped & clickable
         await page.click('#info-tv-status');
         await page.waitForSelector('#info-status-menu', { state: 'visible' });
         const statusHitTest = await page.evaluate(() => {
@@ -201,12 +201,20 @@ async function runTests() {
         assert.deepStrictEqual(statusHitTest, [
             { status: 'watching', hitIsSelf: true },
             { status: 'watched', hitIsSelf: true },
-            { status: 'want_to_watch', hitIsSelf: true }
-        ], `Expected all 3 status popover options to be unclipped and clickable, got: ${JSON.stringify(statusHitTest)}`);
+            { status: 'want_to_watch', hitIsSelf: true },
+            { status: 'paused', hitIsSelf: true },
+            { status: 'dropped', hitIsSelf: true }
+        ], `Expected all 5 status popover options to be unclipped and clickable, got: ${JSON.stringify(statusHitTest)}`);
 
-        await page.click('#info-status-menu [data-tv-status="want_to_watch"]');
+        await page.click('#info-status-menu [data-tv-status="paused"]');
         await page.waitForTimeout(80);
-        assert.ok((await page.textContent('#info-tv-status')).includes('Want to Watch'));
+        assert.ok((await page.textContent('#info-tv-status')).includes('Paused'));
+
+        await page.click('#info-tv-status');
+        await page.waitForSelector('#info-status-menu', { state: 'visible' });
+        await page.click('#info-status-menu [data-tv-status="dropped"]');
+        await page.waitForTimeout(80);
+        assert.ok((await page.textContent('#info-tv-status')).includes('Dropped'));
 
         await page.click('#info-tv-status');
         await page.waitForSelector('#info-status-menu', { state: 'visible' });
@@ -260,12 +268,16 @@ async function runTests() {
         await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
         console.log('✅ TEST 5 PASS: TV Info modal renders all TV metadata and IMDb-only link');
 
-        // 6. Test 1-click Status pills filtering
+        // 6. Test 1-click Status pills filtering (including Paused & Dropped pills)
         await page.click('.status-pill[data-status="watching"]');
+        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 0);
+        await page.click('.status-pill[data-status="paused"]');
+        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 0);
+        await page.click('.status-pill[data-status="dropped"]');
         assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 0);
         await page.click('.status-pill[data-status="watched"]');
         assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 1);
-        console.log('✅ TEST 6 PASS: 1-click Status pills filter TV shows live');
+        console.log('✅ TEST 6 PASS: 1-click Status pills (including Paused & Dropped) filter TV shows live');
 
         // 7. Switch back to Movies tab -> Inception intact and Movies controls restored
         await page.click('.media-tab-btn[data-tab="movie"]');

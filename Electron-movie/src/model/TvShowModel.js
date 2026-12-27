@@ -9,13 +9,17 @@ import { TvShowComposite } from './MediaComposite.js';
 export const TV_STATUS_OPTIONS = [
     { value: 'watching', label: 'Watching' },
     { value: 'watched', label: 'Watched' },
-    { value: 'want_to_watch', label: 'Want to Watch' }
+    { value: 'want_to_watch', label: 'Want to Watch' },
+    { value: 'paused', label: 'Paused' },
+    { value: 'dropped', label: 'Dropped' }
 ];
 
 export const TV_STATUS_LABELS = {
     watching: 'Watching',
     watched: 'Watched',
-    want_to_watch: 'Want to Watch'
+    want_to_watch: 'Want to Watch',
+    paused: 'Paused',
+    dropped: 'Dropped'
 };
 
 export const VALID_TV_STATUSES = new Set(Object.keys(TV_STATUS_LABELS));
@@ -225,14 +229,16 @@ export class TvShowModel extends MediaModel {
 
     /**
      * Returns item counts per watch status for the 1-click status filter pills.
-     * @returns {{ all: number, watching: number, watched: number, want_to_watch: number }}
+     * @returns {{ all: number, watching: number, watched: number, want_to_watch: number, paused: number, dropped: number }}
      */
     getStatusCounts() {
         const counts = {
             all: this.items.length,
             watching: 0,
             watched: 0,
-            want_to_watch: 0
+            want_to_watch: 0,
+            paused: 0,
+            dropped: 0
         };
 
         for (const show of this.items) {
