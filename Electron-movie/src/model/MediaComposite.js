@@ -93,6 +93,8 @@ export class TvShowComposite extends MediaNode {
             .map(s => (s instanceof SeasonNode ? s : new SeasonNode(s)))
             .filter(node => node.getSeasonNumber() > 0)
             .sort((a, b) => a.getSeasonNumber() - b.getSeasonNumber());
+        this._progress = null;
+        this._effectiveRatingInfo = null;
     }
 
     getChildren() {
@@ -108,13 +110,18 @@ export class TvShowComposite extends MediaNode {
      * @returns {{ completed: number, total: number, percentage: number }}
      */
     getProgress() {
+        if (this._progress) {
+            return this._progress;
+        }
         const total = this.children.length;
         if (total === 0) {
-            return { completed: 0, total: 0, percentage: 0 };
+            this._progress = { completed: 0, total: 0, percentage: 0 };
+            return this._progress;
         }
         const completed = this.children.filter(node => node.getStatus() === 'watched').length;
         const percentage = Math.round((completed / total) * 100);
-        return { completed, total, percentage };
+        this._progress = { completed, total, percentage };
+        return this._progress;
     }
 
     getEpisodeCount() {
@@ -169,32 +176,33 @@ export class TvShowComposite extends MediaNode {
      * @returns {number}
      */
     getRating() {
-        const manual = Number(this.show.userRating);
-        if (Number.isFinite(manual) && manual > 0) {
-            return manual;
-        }
-        const avg = this.getAverageSeasonRating();
-        return avg > 0 ? Math.round(avg * 2) / 2 : 0;
+        return this.getEffectiveRatingInfo().starsValue;
     }
 
     /**
      * Detailed rating info distinguishing manual Show Rating vs derived season average.
+     * Cached lazily on this immutable Composite snapshot for O(1) repeated sort comparisons.
      * @returns {{ starsValue: number, exactValue: number, isDerivedFromSeasons: boolean }}
      */
     getEffectiveRatingInfo() {
+        if (this._effectiveRatingInfo) {
+            return this._effectiveRatingInfo;
+        }
         const manual = Number(this.show.userRating);
         if (Number.isFinite(manual) && manual > 0) {
-            return {
+            this._effectiveRatingInfo = {
                 starsValue: manual,
                 exactValue: manual,
                 isDerivedFromSeasons: false
             };
+            return this._effectiveRatingInfo;
         }
         const avg = this.getAverageSeasonRating();
-        return {
+        this._effectiveRatingInfo = {
             starsValue: avg > 0 ? Math.round(avg * 2) / 2 : 0,
             exactValue: avg,
             isDerivedFromSeasons: avg > 0
         };
+        return this._effectiveRatingInfo;
     }
 }

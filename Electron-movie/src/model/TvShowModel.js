@@ -42,12 +42,36 @@ export class TvShowModel extends MediaModel {
             year: 'all'
         });
         this.seasonsByShow = new Map();
+        this.compositeCache = new Map();
+    }
+
+    // --- Items Overrides (keep Composite cache synchronized) ---
+
+    setItems(items) {
+        super.setItems(items);
+        this.compositeCache.clear();
+    }
+
+    addItem(item) {
+        super.addItem(item);
+        if (item && item.entryId) {
+            this.compositeCache.delete(item.entryId);
+        }
+    }
+
+    updateItem(entryId, updatedItem) {
+        const updated = super.updateItem(entryId, updatedItem);
+        if (updated) {
+            this.compositeCache.delete(entryId);
+        }
+        return updated;
     }
 
     // --- Seasons In-Memory State ---
 
     setAllSeasons(groupedSeasons) {
         this.seasonsByShow.clear();
+        this.compositeCache.clear();
         if (!groupedSeasons || typeof groupedSeasons !== 'object') return;
         for (const [parentEntryId, seasons] of Object.entries(groupedSeasons)) {
             this.setSeasonsForShow(parentEntryId, seasons);
@@ -64,6 +88,7 @@ export class TvShowModel extends MediaModel {
             .filter(s => s && Number(s.season_number) > 0)
             .sort((a, b) => Number(a.season_number) - Number(b.season_number));
         this.seasonsByShow.set(parentEntryId, normalized);
+        this.compositeCache.delete(parentEntryId);
     }
 
     updateSeasonInMemory(parentEntryId, updatedSeason) {
@@ -74,6 +99,7 @@ export class TvShowModel extends MediaModel {
             const next = [...list];
             next[index] = updatedSeason;
             this.seasonsByShow.set(parentEntryId, next);
+            this.compositeCache.delete(parentEntryId);
             return true;
         }
         return false;
@@ -81,6 +107,7 @@ export class TvShowModel extends MediaModel {
 
     deleteSeasonsForShow(parentEntryId) {
         this.seasonsByShow.delete(parentEntryId);
+        this.compositeCache.delete(parentEntryId);
     }
 
     deleteItem(entryId) {
@@ -92,7 +119,8 @@ export class TvShowModel extends MediaModel {
     }
 
     /**
-     * Builds a Composite node for a TV show and its regular seasons.
+     * Returns a cached Composite node for a TV show and its regular seasons,
+     * rebuilding automatically when the show or season snapshot changes.
      * @param {string|Object} showOrEntryId
      * @returns {TvShowComposite}
      */
@@ -100,8 +128,17 @@ export class TvShowModel extends MediaModel {
         const show = typeof showOrEntryId === 'string'
             ? this.findByEntryId(showOrEntryId)
             : showOrEntryId;
-        const seasons = show ? this.getSeasonsForShow(show.entryId) : [];
-        return new TvShowComposite(show, seasons);
+        if (!show || !show.entryId) {
+            return new TvShowComposite(show, []);
+        }
+        const seasons = this.getSeasonsForShow(show.entryId);
+        const cached = this.compositeCache.get(show.entryId);
+        if (cached && cached.show === show && cached.seasons === seasons) {
+            return cached.composite;
+        }
+        const composite = new TvShowComposite(show, seasons);
+        this.compositeCache.set(show.entryId, { show, seasons, composite });
+        return composite;
     }
 
     // --- Granular Season SQLite IPC ---

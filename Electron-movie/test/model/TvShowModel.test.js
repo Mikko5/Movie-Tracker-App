@@ -99,4 +99,46 @@ describe('TvShowModel & MediaModel', () => {
         expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:delete-media', 'tv-99');
         expect(showMessage).not.toHaveBeenCalled();
     });
+
+    test('caches TvShowComposite instances and invalidates cleanly on show or season mutations', () => {
+        const show = { entryId: 'tv-cache', title: 'Better Call Saul', watchStatus: 'watching', userRating: 0 };
+        model.setItems([show]);
+        model.setSeasonsForShow('tv-cache', [
+            { seasonEntryId: 'tv-cache:s1', season_number: 1, watchStatus: 'watched', userRating: 4.0 },
+            { seasonEntryId: 'tv-cache:s2', season_number: 2, watchStatus: 'watching', userRating: 0 }
+        ]);
+
+        const first = model.getComposite('tv-cache');
+        const second = model.getComposite(show);
+        expect(second).toBe(first);
+        expect(first.getRating()).toBe(4.0);
+        expect(first.getProgress().completed).toBe(1);
+
+        // Season update invalidates cache and reflects new rating/progress
+        model.updateSeasonInMemory('tv-cache', {
+            seasonEntryId: 'tv-cache:s2',
+            season_number: 2,
+            watchStatus: 'watched',
+            userRating: 5.0
+        });
+        const afterSeasonUpdate = model.getComposite('tv-cache');
+        expect(afterSeasonUpdate).not.toBe(first);
+        expect(afterSeasonUpdate.getRating()).toBe(4.5);
+        expect(afterSeasonUpdate.getProgress().completed).toBe(2);
+
+        // Show update (manual rating override) invalidates cache
+        const updatedShow = { ...show, userRating: 5 };
+        model.updateItem('tv-cache', updatedShow);
+        const afterShowUpdate = model.getComposite('tv-cache');
+        expect(afterShowUpdate).not.toBe(afterSeasonUpdate);
+        expect(afterShowUpdate.getRating()).toBe(5);
+
+        // Passing an unsaved/modified clone bypasses stale cache entry
+        const previewClone = { ...updatedShow, userRating: 3 };
+        expect(model.getComposite(previewClone).getRating()).toBe(3);
+
+        // Deleting show clears cache entry
+        model.deleteItem('tv-cache');
+        expect(model.compositeCache.has('tv-cache')).toBe(false);
+    });
 });
