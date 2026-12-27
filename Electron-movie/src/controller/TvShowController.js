@@ -58,11 +58,21 @@ export class TvShowController extends BaseMediaController {
     }
 
     /**
-     * Persists TMDB regular seasons into tv_seasons right after adding a new TV show.
+     * Persists TMDB regular seasons into tv_seasons right after adding a new TV show
+     * and keeps the in-memory season/episode counts aligned with released seasons.
      */
     async afterSave(savedItem, baseItem, isEditing) {
         if (!isEditing && baseItem && Array.isArray(baseItem.seasons) && baseItem.seasons.length > 0) {
-            await this.model.persistSyncSeasons(savedItem.entryId, baseItem.seasons, showMessage);
+            const synced = await this.model.persistSyncSeasons(savedItem.entryId, baseItem.seasons, showMessage);
+            if (Array.isArray(synced) && synced.length > 0) {
+                const totalEpisodes = synced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
+                const latest = this.model.findByEntryId(savedItem.entryId) || savedItem;
+                this.model.updateItem(savedItem.entryId, {
+                    ...latest,
+                    number_of_seasons: synced.length,
+                    number_of_episodes: totalEpisodes > 0 ? totalEpisodes : latest.number_of_episodes
+                });
+            }
         }
     }
 

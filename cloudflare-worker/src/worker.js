@@ -145,7 +145,7 @@ export default {
             }
         }
 
-        // 7. Strict Path Whitelisting (Includes movies, TV shows, trailers, credits, images, external_ids, discovery & genre lists)
+        // 7. Strict Path Whitelisting (Includes movies, TV shows, seasons, episode groups, credits, images, external_ids & genre lists)
         const isAllowed =
             normalizedPath === '/search/movie' ||
             normalizedPath === '/search/tv' ||
@@ -154,9 +154,10 @@ export default {
             /^\/movie\/[0-9]{1,10}$/.test(normalizedPath) ||
             /^\/movie\/[0-9]{1,10}\/(credits|images|videos)$/.test(normalizedPath) ||
             /^\/tv\/[0-9]{1,10}$/.test(normalizedPath) ||
-            /^\/tv\/[0-9]{1,10}\/(credits|images|videos|external_ids)$/.test(normalizedPath) ||
+            /^\/tv\/[0-9]{1,10}\/(credits|images|videos|external_ids|episode_groups)$/.test(normalizedPath) ||
             /^\/tv\/[0-9]{1,10}\/season\/[0-9]{1,4}$/.test(normalizedPath) ||
             /^\/tv\/[0-9]{1,10}\/season\/[0-9]{1,4}\/images$/.test(normalizedPath) ||
+            /^\/tv\/episode_group\/[a-zA-Z0-9]{1,64}$/.test(normalizedPath) ||
             /^\/trending\/movie\/(day|week)$/.test(normalizedPath) ||
             /^\/movie\/(popular|top_rated|now_playing|upcoming)$/.test(normalizedPath);
 
@@ -175,7 +176,7 @@ export default {
         for (const [key, value] of url.searchParams.entries()) {
             if (ALLOWED_QUERY_PARAMS.has(key)) {
                 if (key === 'append_to_response') {
-                    const safeValues = value.split(',').map(v => v.trim()).filter(v => ['credits', 'images', 'videos', 'external_ids'].includes(v));
+                    const safeValues = value.split(',').map(v => v.trim()).filter(v => ['credits', 'images', 'videos', 'external_ids', 'episode_groups'].includes(v));
                     if (safeValues.length > 0) {
                         safeValues.sort();
                         cleanParams.set(key, safeValues.join(','));

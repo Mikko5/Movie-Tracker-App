@@ -302,6 +302,26 @@ describe('Cloudflare Worker: TMDB Edge Proxy', () => {
                 });
                 const badSeasonRes = await worker.fetch(badSeasonReq, validEnv, {});
                 assert.equal(badSeasonRes.status, 403);
+
+                const episodeGroupsListReq = new Request('https://tmdb-proxy.workers.dev/3/tv/207468/episode_groups', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const episodeGroupsListRes = await worker.fetch(episodeGroupsListReq, validEnv, {});
+                assert.equal(episodeGroupsListRes.status, 200);
+                assert.ok(calledUrls[5].includes('/3/tv/207468/episode_groups'));
+
+                const episodeGroupDetailReq = new Request('https://tmdb-proxy.workers.dev/3/tv/episode_group/66a1b2c3d4e5f60718293a4b', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const episodeGroupDetailRes = await worker.fetch(episodeGroupDetailReq, validEnv, {});
+                assert.equal(episodeGroupDetailRes.status, 200);
+                assert.ok(calledUrls[6].includes('/3/tv/episode_group/66a1b2c3d4e5f60718293a4b'));
+
+                const badGroupReq = new Request('https://tmdb-proxy.workers.dev/3/tv/episode_group/bad/path', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const badGroupRes = await worker.fetch(badGroupReq, validEnv, {});
+                assert.equal(badGroupRes.status, 403);
             } finally {
                 globalThis.fetch = originalFetch;
             }

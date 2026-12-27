@@ -67,15 +67,23 @@ export const adaptMovieDetails = (movieData) => {
 };
 
 /**
- * Adapts TMDB TV `seasons[]` array, excluding Season 0 (Specials) by default
- * and sorting regular seasons in ascending order.
+ * Adapts TMDB TV `seasons[]` array, excluding Season 0 (Specials) and unreleased
+ * placeholder seasons with 0 episodes, and sorting regular seasons in ascending order.
  * @param {Array} rawSeasons
  * @returns {Array<{ tmdbSeasonId: number|null, season_number: number, name: string, air_date: string, episode_count: number, poster_path: string|null }>}
  */
 export const adaptTvSeasons = (rawSeasons) => {
     if (!Array.isArray(rawSeasons)) return [];
     return rawSeasons
-        .filter(s => s && Number.isInteger(Number(s.season_number)) && Number(s.season_number) > 0)
+        .filter(s => {
+            if (!s || !Number.isInteger(Number(s.season_number)) || Number(s.season_number) <= 0) {
+                return false;
+            }
+            if (s.episode_count !== undefined && s.episode_count !== null && Number(s.episode_count) <= 0) {
+                return false;
+            }
+            return true;
+        })
         .map(s => ({
             tmdbSeasonId: s.id !== undefined && s.id !== null ? Number(s.id) : null,
             season_number: Number(s.season_number),
@@ -85,6 +93,73 @@ export const adaptTvSeasons = (rawSeasons) => {
             poster_path: s.poster_path || null
         }))
         .sort((a, b) => a.season_number - b.season_number);
+};
+
+export const EPISODE_GROUP_TYPE_LABELS = {
+    1: 'Original Air Date',
+    2: 'Absolute',
+    3: 'DVD',
+    4: 'Digital',
+    5: 'Story Arc',
+    6: 'Production',
+    7: 'TV'
+};
+
+/**
+ * Adapts TMDB `/tv/{id}/episode_groups` results into clean selectable season groupings.
+ * @param {Array} rawGroups
+ * @returns {Array<{ id: string, name: string, type: number, typeLabel: string, group_count: number, episode_count: number, description: string }>}
+ */
+export const adaptTvEpisodeGroups = (rawGroups) => {
+    if (!Array.isArray(rawGroups)) return [];
+    return rawGroups
+        .filter(g => g && g.id && Number(g.group_count) > 0)
+        .map(g => {
+            const typeNum = Number(g.type) || 0;
+            return {
+                id: String(g.id),
+                name: g.name ? String(g.name).trim() : 'Alternate Grouping',
+                type: typeNum,
+                typeLabel: EPISODE_GROUP_TYPE_LABELS[typeNum] || 'Alternate',
+                group_count: Number(g.group_count) || 0,
+                episode_count: Number(g.episode_count) || 0,
+                description: g.description ? String(g.description) : ''
+            };
+        });
+};
+
+/**
+ * Adapts TMDB `/tv/episode_group/{group_id}` groups[] into the exact same normalized
+ * season structure returned by adaptTvSeasons(), ready for tv_seasons persistence.
+ * @param {Object} groupData
+ * @returns {Array<{ tmdbSeasonId: null, season_number: number, name: string, air_date: string, episode_count: number, poster_path: null }>}
+ */
+export const adaptEpisodeGroupToSeasons = (groupData) => {
+    if (!groupData || !Array.isArray(groupData.groups)) return [];
+
+    const sortedGroups = [...groupData.groups]
+        .filter(Boolean)
+        .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+        .filter(g => !(Number(g.order) === 0 && typeof g.name === 'string' && g.name.trim().toLowerCase() === 'specials'))
+        .filter(g => Array.isArray(g.episodes) && g.episodes.length > 0);
+
+    return sortedGroups.map((g, idx) => {
+        const episodes = Array.isArray(g.episodes) ? g.episodes : [];
+        const datedEpisodes = episodes
+            .map(ep => ep && ep.air_date ? String(ep.air_date) : '')
+            .filter(Boolean)
+            .sort();
+        const seasonNum = idx + 1;
+
+        return {
+            tmdbSeasonId: null,
+            season_number: seasonNum,
+            name: g.name ? String(g.name).trim() : `Season ${seasonNum}`,
+            air_date: datedEpisodes[0] || '',
+            episode_count: episodes.length,
+            poster_path: null
+        };
+    });
 };
 
 /**

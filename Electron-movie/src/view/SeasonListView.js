@@ -14,6 +14,7 @@ let tvSeasonsSection = null;
 let tvSeasonsProgressText = null;
 let tvSeasonsProgressFill = null;
 let tvSeasonsList = null;
+let tvEpisodeGroupSelect = null;
 
 let expandedSeasonEntryId = null;
 
@@ -26,6 +27,65 @@ export const initSeasonListView = (elements = {}) => {
     tvSeasonsProgressText = elements.tvSeasonsProgressText || null;
     tvSeasonsProgressFill = elements.tvSeasonsProgressFill || null;
     tvSeasonsList = elements.tvSeasonsList || null;
+    tvEpisodeGroupSelect = elements.tvEpisodeGroupSelect || null;
+};
+
+/**
+ * Renders the opt-in TMDB Episode Group selector next to Refresh Seasons.
+ * Hidden automatically when TMDB has no alternate episode groups for the show.
+ * @param {Array} groups
+ * @param {string|null} [activeGroupId=null]
+ * @param {string|null} [activeGroupName=null]
+ */
+export const renderEpisodeGroupSelector = (groups = [], activeGroupId = null, activeGroupName = null) => {
+    if (!tvEpisodeGroupSelect) return;
+
+    const list = Array.isArray(groups) ? groups : [];
+    if (list.length === 0 && !activeGroupId) {
+        tvEpisodeGroupSelect.style.display = 'none';
+        tvEpisodeGroupSelect.innerHTML = '';
+        return;
+    }
+
+    tvEpisodeGroupSelect.innerHTML = '';
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = 'Grouping: Default';
+    tvEpisodeGroupSelect.appendChild(defaultOpt);
+
+    let matchedActive = !activeGroupId;
+    list.forEach((group) => {
+        const opt = document.createElement('option');
+        opt.value = group.id;
+        const unit = group.group_count === 1 ? 'season' : 'seasons';
+        const epPart = group.episode_count > 0 ? `, ${group.episode_count} eps` : '';
+        opt.textContent = `${group.name} (${group.group_count} ${unit}${epPart})`;
+        tvEpisodeGroupSelect.appendChild(opt);
+        if (activeGroupId && group.id === activeGroupId) {
+            matchedActive = true;
+        }
+    });
+
+    if (activeGroupId && !matchedActive) {
+        const fallbackOpt = document.createElement('option');
+        fallbackOpt.value = activeGroupId;
+        fallbackOpt.textContent = activeGroupName || 'Custom Grouping';
+        tvEpisodeGroupSelect.appendChild(fallbackOpt);
+    }
+
+    tvEpisodeGroupSelect.value = activeGroupId || '';
+    tvEpisodeGroupSelect.style.display = '';
+};
+
+/**
+ * Enables or disables the episode group dropdown during network switching.
+ * @param {boolean} disabled
+ */
+export const setEpisodeGroupSelectDisabled = (disabled) => {
+    if (tvEpisodeGroupSelect) {
+        tvEpisodeGroupSelect.disabled = Boolean(disabled);
+    }
 };
 
 export const resetExpandedSeason = () => {

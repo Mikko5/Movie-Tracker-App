@@ -675,5 +675,61 @@ describe('DatabaseService', () => {
             DatabaseService.deleteMedia('tv-cascade-1');
             expect(DatabaseService.getSeasonsByShow('tv-cascade-1')).toHaveLength(0);
         });
+
+        test('persists episodeGroupId/Name and prunes stale seasons only when pruneRemoved is true', () => {
+            const saved = DatabaseService.insertMedia({
+                entryId: 'tv-kaiju-eg',
+                id: 207468,
+                media_type: 'tv',
+                title: 'Kaiju No. 8',
+                watchStatus: 'watching',
+                episodeGroupId: 'grp-seasons',
+                episodeGroupName: 'Seasons'
+            });
+            expect(saved.episodeGroupId).toBe('grp-seasons');
+            expect(saved.episodeGroupName).toBe('Seasons');
+
+            // Sync 2 grouped seasons and track S1
+            DatabaseService.syncShowSeasons('tv-kaiju-eg', [
+                { season_number: 1, name: 'Season 1', episode_count: 12 },
+                { season_number: 2, name: 'Season 2', episode_count: 11 }
+            ], false, { pruneRemoved: true });
+            DatabaseService.updateSeason('tv-kaiju-eg:s1', { watchStatus: 'watched', userRating: 4.5 });
+
+            // Revert to 1-season default with pruneRemoved: true -> S1 preserved, S2 pruned
+            const reverted = DatabaseService.syncShowSeasons('tv-kaiju-eg', [
+                { season_number: 1, name: 'Season 1', episode_count: 23 }
+            ], false, { pruneRemoved: true });
+
+            expect(reverted).toHaveLength(1);
+            expect(reverted[0].watchStatus).toBe('watched');
+            expect(reverted[0].userRating).toBe(4.5);
+            expect(reverted[0].episode_count).toBe(23);
+
+            // 0-episode TBA seasons are ignored on sync, then added once episodes are populated
+            const withTba = DatabaseService.syncShowSeasons('tv-kaiju-eg', [
+                { season_number: 1, name: 'Season 1', episode_count: 23 },
+                { season_number: 4, name: 'Season 4', episode_count: 0 }
+            ], false);
+            expect(withTba.map(s => s.season_number)).toEqual([1]);
+
+            const afterRelease = DatabaseService.syncShowSeasons('tv-kaiju-eg', [
+                { season_number: 1, name: 'Season 1', episode_count: 23 },
+                { season_number: 4, name: 'Season 4', episode_count: 12 }
+            ], false);
+            expect(afterRelease.map(s => s.season_number)).toEqual([1, 4]);
+
+            // Legacy 0-episode TBA row already in tv_seasons is pruned automatically by _migrateSchema()
+            DatabaseService.db.prepare(`
+                INSERT INTO tv_seasons (seasonEntryId, parentEntryId, season_number, name, episode_count, watchStatus)
+                VALUES ('tv-kaiju-eg:s5', 'tv-kaiju-eg', 5, 'Season 5', 0, 'not_watched')
+            `).run();
+            DatabaseService.db.prepare('UPDATE media_items SET number_of_seasons = 3 WHERE entryId = ?').run('tv-kaiju-eg');
+            DatabaseService._migrateSchema();
+            expect(DatabaseService.getSeasonsByShow('tv-kaiju-eg').map(s => s.season_number)).toEqual([1, 4]);
+            expect(DatabaseService.getMediaById('tv-kaiju-eg').number_of_seasons).toBe(2);
+
+            DatabaseService.deleteMedia('tv-kaiju-eg');
+        });
     });
 });

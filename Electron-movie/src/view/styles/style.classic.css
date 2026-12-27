@@ -1288,8 +1288,38 @@ select option {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px;
     margin-bottom: 10px;
+}
+
+.seasons-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.season-group-select {
+    width: auto;
+    max-width: 240px;
+    padding: 5px 28px 5px 10px;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.season-group-select:hover:not(:disabled) {
+    border-color: var(--accent-green);
+    color: #fff;
+}
+
+.season-group-select:disabled {
+    opacity: 0.55;
+    cursor: default;
 }
 
 .seasons-header-left {

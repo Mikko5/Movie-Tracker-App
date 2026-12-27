@@ -3,7 +3,12 @@
  */
 
 import { API_BASE_URL, APP_CLIENT_KEY, SEARCH_IMAGE_BASE_URL } from './MovieModel.js';
-import { adaptMovieDetails, adaptTvDetails } from './TmdbAdapter.js';
+import {
+    adaptMovieDetails,
+    adaptTvDetails,
+    adaptTvEpisodeGroups,
+    adaptEpisodeGroupToSeasons
+} from './TmdbAdapter.js';
 
 let tmdbApiKey = null;
 const DIRECT_TMDB_BASE_URL = 'https://api.themoviedb.org/3';
@@ -190,6 +195,62 @@ export const getTvShowDetails = async (tmdbId, showMessage) => {
         return adaptTvDetails(tvData);
     } catch (error) {
         console.error('Fetch TV details error:', error);
+        return null;
+    }
+};
+
+/**
+ * Fetches available TMDB alternate Episode Groups for a TV series (e.g., anime multi-season splits).
+ * Gracefully returns an empty array if unavailable or unsupported.
+ * @param {number} tmdbId
+ * @returns {Promise<Array>}
+ */
+export const getTvEpisodeGroups = async (tmdbId) => {
+    if (!tmdbId) return [];
+
+    try {
+        const response = await fetchWithFallback(`/tv/${tmdbId}/episode_groups`);
+        if (!response.ok) {
+            return [];
+        }
+        const data = await response.json();
+        return adaptTvEpisodeGroups(data.results);
+    } catch (error) {
+        console.warn('Fetch TV episode groups failed:', error);
+        return [];
+    }
+};
+
+/**
+ * Fetches a specific TMDB Episode Group and adapts its sub-groups into app seasons.
+ * @param {string} groupId
+ * @param {Function} [showMessage]
+ * @returns {Promise<{ id: string, name: string, type: number, seasons: Array }|null>}
+ */
+export const getTvEpisodeGroupDetails = async (groupId, showMessage) => {
+    if (!groupId) return null;
+
+    try {
+        const response = await fetchWithFallback(`/tv/episode_group/${encodeURIComponent(groupId)}`);
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            if (showMessage) {
+                showMessage(`API Error: ${errorData.error || errorData.status_message || 'Could not fetch episode group details.'}`, 'error');
+            }
+            return null;
+        }
+        const data = await response.json();
+        return {
+            id: String(data.id || groupId),
+            name: data.name ? String(data.name).trim() : 'Alternate Grouping',
+            type: Number(data.type) || 0,
+            seasons: adaptEpisodeGroupToSeasons(data)
+        };
+    } catch (error) {
+        if (showMessage) {
+            showMessage('Failed to load episode group. Please check your network connection.', 'error');
+        }
+        console.error('Fetch TV episode group details error:', error);
         return null;
     }
 };

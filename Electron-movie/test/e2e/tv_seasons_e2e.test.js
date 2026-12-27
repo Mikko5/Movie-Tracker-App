@@ -44,6 +44,25 @@ async function runTests() {
         { id: 72040, season_number: 2, name: 'Season 2', air_date: '2016-02-15', episode_count: 10, poster_path: '/s2.jpg', watchStatus: 'watching', userRating: 0, startDate: '2026-09-13', finishDate: '' }
     ], false);
 
+    // Also seed Kaiju No. 8 (1 flattened TMDB season -> can switch to 2-season TMDB Episode Group)
+    DatabaseService.insertMedia({
+        entryId: 'e2e-kaiju',
+        id: 207468,
+        media_type: 'tv',
+        title: 'Kaiju No. 8',
+        poster_path: '/kaiju.jpg',
+        first_air_date: '2024-04-13',
+        genres: ['Animation', 'Action & Adventure'],
+        number_of_seasons: 1,
+        number_of_episodes: 23,
+        imdb_id: 'tt21975436',
+        watchStatus: 'watched',
+        userRating: 0
+    });
+    DatabaseService.syncShowSeasons('e2e-kaiju', [
+        { id: 303500, season_number: 1, name: 'Season 1', air_date: '2024-04-13', episode_count: 23, poster_path: '/kaiju-s1.jpg', watchStatus: 'watched', userRating: 4.5 }
+    ], false);
+
     let browser;
     const launchArgs = ['--allow-file-access-from-files'];
     try {
@@ -63,9 +82,44 @@ async function runTests() {
         const pageErrors = [];
         page.on('pageerror', err => pageErrors.push(err.message));
 
-        // Mock TMDB endpoints for Season Poster picker and Refresh Seasons (adding Season 3)
+        // Mock TMDB endpoints for Season Poster picker, Refresh Seasons, and Episode Groups
         await page.route('https://tmdb-proxy.movie-feed.workers.dev/**', async (route) => {
             const url = route.request().url();
+            if (url.includes('/tv/60059/episode_groups')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ results: [] })
+                });
+            }
+            if (url.includes('/tv/207468/episode_groups')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        results: [
+                            // TMDB raw summary includes order-0 Specials (3 groups, 59 eps) — UI must enrich to exact 2 seasons, 23 eps!
+                            { id: 'grp-kaiju-seasons', name: 'Seasons', type: 6, group_count: 3, episode_count: 59 }
+                        ]
+                    })
+                });
+            }
+            if (url.includes('/tv/episode_group/grp-kaiju-seasons')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        id: 'grp-kaiju-seasons',
+                        name: 'Seasons',
+                        type: 6,
+                        groups: [
+                            { order: 0, name: 'Specials', episodes: Array.from({ length: 36 }, (_, i) => ({ id: 900 + i, air_date: '2024-12-06' })) },
+                            { order: 1, name: 'Season 1', episodes: Array.from({ length: 12 }, (_, i) => ({ id: i + 1, air_date: '2024-04-13' })) },
+                            { order: 2, name: 'Season 2', episodes: Array.from({ length: 11 }, (_, i) => ({ id: i + 13, air_date: '2025-07-19' })) }
+                        ]
+                    })
+                });
+            }
             if (url.includes('/tv/60059/season/1/images')) {
                 return route.fulfill({
                     status: 200,
@@ -104,7 +158,8 @@ async function runTests() {
             if (channel === 'db:get-all' || channel === 'read-json') return DatabaseService.getAllMedia(args[0]);
             if (channel === 'db:get-all-seasons') return DatabaseService.getAllSeasonsGrouped();
             if (channel === 'db:get-seasons') return DatabaseService.getSeasonsByShow(args[0]);
-            if (channel === 'db:sync-seasons') return DatabaseService.syncShowSeasons(args[0], args[1]);
+            if (channel === 'db:sync-seasons') return DatabaseService.syncShowSeasons(args[0], args[1], true, args[2] || {});
+            if (channel === 'show-confirm-dialog') return true;
             if (channel === 'db:update-season') return DatabaseService.updateSeason(args[0], args[1]);
             if (channel === 'db:add-media' || channel === 'db:add-movie') return DatabaseService.insertMedia(args[0]);
             if (channel === 'db:update-media' || channel === 'db:update-movie') return DatabaseService.updateMedia(args[0], args[1]);
@@ -132,18 +187,20 @@ async function runTests() {
         const htmlPath = 'file:///' + path.resolve(__dirname, '../../src/view/templates/movielist.html').replace(/\\/g, '/');
         await page.goto(htmlPath);
 
-        // 1. Switch to TV Shows tab -> card shows 1/2 Seasons progress + derived 4.5 star rating
+        // 1. Switch to TV Shows tab -> BCS card shows 1/2 Seasons progress + derived 4.5 star rating
         await page.click('.media-tab-btn[data-tab="tv"]');
-        await page.waitForSelector('.movie-card.tv-card', { state: 'visible' });
+        await page.waitForSelector('.movie-card.tv-card[data-entry-id="e2e-bcs"]', { state: 'visible' });
 
-        assert.strictEqual(await page.textContent('.tv-card-progress'), '1/2 Seasons');
-        assert.strictEqual(await page.locator('.movie-card.tv-card .rating-star-card.filled').count(), 4);
-        assert.strictEqual(await page.locator('.movie-card.tv-card .rating-star-card.half').count(), 1);
+        assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-bcs"] .tv-card-progress'), '1/2 Seasons');
+        assert.strictEqual(await page.locator('.movie-card.tv-card[data-entry-id="e2e-bcs"] .rating-star-card.filled').count(), 4);
+        assert.strictEqual(await page.locator('.movie-card.tv-card[data-entry-id="e2e-bcs"] .rating-star-card.half').count(), 1);
         console.log('✅ TEST 1 PASS: TV card shows Composite "1/2 Seasons" progress and season-average 4.5★ rating');
 
-        // 2. Click TV card -> Info modal displays Seasons 1-2 (no Season 0 Specials) with larger 56x84 posters
-        await page.click('.movie-card.tv-card');
+        // 2. Click BCS card -> Info modal displays Seasons 1-2 (no Season 0 Specials), Episode Group select stays hidden (0 groups)
+        await page.click('.movie-card.tv-card[data-entry-id="e2e-bcs"]');
         await page.waitForSelector('#tv-seasons-list .season-row', { state: 'visible' });
+        await page.waitForTimeout(100);
+        assert.strictEqual(await page.locator('#tv-episode-group-select').isVisible(), false);
         assert.strictEqual(await page.locator('#tv-seasons-list .season-row').count(), 2);
         assert.strictEqual(await page.textContent('#tv-seasons-progress-text'), '1/2 Seasons Watched (50%)');
         const posterDims = await page.evaluate(() => {
@@ -165,7 +222,7 @@ async function runTests() {
         assert.strictEqual(s2Db.finishDate, today);
         assert.strictEqual(DatabaseService.getMediaById('e2e-bcs').watchStatus, 'watched');
         assert.strictEqual(await page.textContent('#tv-seasons-progress-text'), '2/2 Seasons Watched (100%)');
-        assert.strictEqual(await page.textContent('.tv-card-progress'), '2/2 Seasons');
+        assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-bcs"] .tv-card-progress'), '2/2 Seasons');
         console.log('✅ TEST 3 PASS: 1-click Watched auto-filled Finish Date, rolled up Show Status to Watched, updated card to 2/2');
 
         // 4. Expand Season 1 inline -> verify NO raw poster URL input, auto-save rating/dates, Fetch Poster + Reset Poster
@@ -206,8 +263,35 @@ async function runTests() {
         await page.waitForTimeout(150);
         assert.strictEqual(DatabaseService.getMediaById('e2e-bcs').watchStatus, 'want_to_watch');
         assert.ok((await page.textContent('#info-tv-status')).includes('Want to Watch'));
-        assert.strictEqual(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
         console.log('✅ TEST 6 PASS: Reset Poster worked and setting all seasons Not Watched auto-rolled show to Want to Watch');
+
+        // 8. Close BCS modal, open Kaiju No. 8 -> Episode Group selector appears, switches 1 flat season -> 2 seasons cleanly!
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
+
+        await page.click('.movie-card.tv-card[data-entry-id="e2e-kaiju"]');
+        await page.waitForSelector('#tv-episode-group-select', { state: 'visible' });
+        assert.strictEqual(await page.locator('#tv-seasons-list .season-row').count(), 1);
+        // Verify dropdown label shows exact filtered count (2 seasons, 23 eps), NOT raw TMDB 3 seasons / 59 eps
+        const groupOptionLabel = await page.textContent('#tv-episode-group-select option[value="grp-kaiju-seasons"]');
+        assert.strictEqual(groupOptionLabel, 'Seasons (2 seasons, 23 eps)');
+
+        await page.selectOption('#tv-episode-group-select', 'grp-kaiju-seasons');
+        await page.waitForFunction(() => document.querySelectorAll('#tv-seasons-list .season-row').length === 2);
+
+        const kaijuDb = DatabaseService.getMediaById('e2e-kaiju');
+        const kaijuSeasons = DatabaseService.getSeasonsByShow('e2e-kaiju');
+        assert.strictEqual(kaijuDb.episodeGroupId, 'grp-kaiju-seasons');
+        assert.strictEqual(kaijuDb.watchStatus, 'watching'); // S1 watched + S2 not_watched -> watching
+        assert.strictEqual(kaijuSeasons.length, 2);
+        assert.strictEqual(kaijuSeasons[0].episode_count, 12);
+        assert.strictEqual(kaijuSeasons[0].watchStatus, 'watched'); // preserved!
+        assert.strictEqual(kaijuSeasons[0].userRating, 4.5); // preserved!
+        assert.strictEqual(kaijuSeasons[1].episode_count, 11);
+        assert.strictEqual(kaijuSeasons[1].watchStatus, 'not_watched');
+        assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-kaiju"] .tv-card-progress'), '1/2 Seasons');
+        assert.strictEqual(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
+        console.log('✅ TEST 7 PASS: Kaiju No. 8 switched to TMDB Episode Group (2 seasons: 12 & 11 eps) while preserving S1 progress');
 
         console.log('\n==============================================================');
         console.log('ALL PLAYWRIGHT TV SEASONS (PHASE 2) E2E TESTS PASSED');

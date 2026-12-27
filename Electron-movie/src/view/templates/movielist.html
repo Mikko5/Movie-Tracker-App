@@ -266,7 +266,10 @@
                         <strong>Seasons</strong>
                         <span id="tv-seasons-progress-text" class="seasons-progress-text"></span>
                     </div>
-                    <button type="button" id="refresh-seasons-btn" class="refresh-seasons-btn">Refresh Seasons</button>
+                    <div class="seasons-header-actions">
+                        <select id="tv-episode-group-select" class="season-group-select" aria-label="Season Grouping" title="Switch TMDB season grouping" style="display: none;"></select>
+                        <button type="button" id="refresh-seasons-btn" class="refresh-seasons-btn">Refresh Seasons</button>
+                    </div>
                 </div>
                 <div class="seasons-progress-bar">
                     <div id="tv-seasons-progress-fill" class="seasons-progress-fill" style="width: 0%;"></div>

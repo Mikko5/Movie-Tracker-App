@@ -82,6 +82,8 @@ class DatabaseService {
                 userRating REAL,
                 watchDate TEXT,
                 watchStatus TEXT,
+                episodeGroupId TEXT,
+                episodeGroupName TEXT,
                 format TEXT,
                 comment TEXT,
                 isRewatch INTEGER DEFAULT 0,
@@ -110,7 +112,9 @@ class DatabaseService {
             { name: 'first_air_date', sql: 'ALTER TABLE media_items ADD COLUMN first_air_date TEXT' },
             { name: 'number_of_seasons', sql: 'ALTER TABLE media_items ADD COLUMN number_of_seasons INTEGER' },
             { name: 'number_of_episodes', sql: 'ALTER TABLE media_items ADD COLUMN number_of_episodes INTEGER' },
-            { name: 'watchStatus', sql: 'ALTER TABLE media_items ADD COLUMN watchStatus TEXT' }
+            { name: 'watchStatus', sql: 'ALTER TABLE media_items ADD COLUMN watchStatus TEXT' },
+            { name: 'episodeGroupId', sql: 'ALTER TABLE media_items ADD COLUMN episodeGroupId TEXT' },
+            { name: 'episodeGroupName', sql: 'ALTER TABLE media_items ADD COLUMN episodeGroupName TEXT' }
         ];
 
         for (const migration of migrations) {
@@ -146,6 +150,27 @@ class DatabaseService {
 
             CREATE UNIQUE INDEX IF NOT EXISTS idx_tv_seasons_parent_num ON tv_seasons(parentEntryId, season_number);
             CREATE INDEX IF NOT EXISTS idx_tv_seasons_parent ON tv_seasons(parentEntryId);
+
+            DELETE FROM tv_seasons
+            WHERE (episode_count IS NULL OR episode_count <= 0)
+              AND watchStatus = 'not_watched'
+              AND (userRating IS NULL OR userRating = 0)
+              AND (startDate IS NULL OR startDate = '')
+              AND (finishDate IS NULL OR finishDate = '')
+              AND (customPoster IS NULL OR customPoster = '');
+
+            UPDATE media_items
+            SET number_of_seasons = (
+                SELECT COUNT(*) FROM tv_seasons WHERE tv_seasons.parentEntryId = media_items.entryId
+            )
+            WHERE media_type = 'tv'
+              AND EXISTS (SELECT 1 FROM tv_seasons WHERE tv_seasons.parentEntryId = media_items.entryId)
+              AND (
+                  number_of_seasons IS NULL
+                  OR number_of_seasons != (
+                      SELECT COUNT(*) FROM tv_seasons WHERE tv_seasons.parentEntryId = media_items.entryId
+                  )
+              );
         `);
     }
 
@@ -241,6 +266,8 @@ class DatabaseService {
         const userRating = item.userRating !== undefined && item.userRating !== null ? parseFloat(item.userRating) : 0;
         const watchDate = item.watchDate ? String(item.watchDate) : '';
         const watchStatus = item.watchStatus ? String(item.watchStatus) : null;
+        const episodeGroupId = item.episodeGroupId ? String(item.episodeGroupId) : null;
+        const episodeGroupName = item.episodeGroupName ? String(item.episodeGroupName) : null;
         const format = item.format ? String(item.format) : '';
         const comment = item.comment ? String(item.comment) : '';
         const isRewatch = item.isRewatch ? 1 : 0;
@@ -267,6 +294,8 @@ class DatabaseService {
             userRating,
             watchDate,
             watchStatus,
+            episodeGroupId,
+            episodeGroupName,
             format,
             comment,
             isRewatch,
@@ -307,6 +336,8 @@ class DatabaseService {
             userRating: row.userRating !== null && row.userRating !== undefined ? row.userRating : 0,
             watchDate: row.watchDate || '',
             watchStatus: row.watchStatus || null,
+            episodeGroupId: row.episodeGroupId || null,
+            episodeGroupName: row.episodeGroupName || null,
             format: row.format || '',
             comment: row.comment || '',
             isRewatch: Boolean(row.isRewatch),
@@ -357,12 +388,12 @@ class DatabaseService {
             INSERT OR REPLACE INTO media_items (
                 entryId, id, media_type, title, poster_path, customPoster,
                 release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
-                genres, imdb_id, director, score, userRating, watchDate, watchStatus, format, comment,
+                genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, format, comment,
                 isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                 @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
-                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @format, @comment,
+                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @format, @comment,
                 @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
@@ -397,6 +428,8 @@ class DatabaseService {
                 userRating = @userRating,
                 watchDate = @watchDate,
                 watchStatus = @watchStatus,
+                episodeGroupId = @episodeGroupId,
+                episodeGroupName = @episodeGroupName,
                 format = @format,
                 comment = @comment,
                 isRewatch = @isRewatch,
@@ -433,12 +466,12 @@ class DatabaseService {
             INSERT OR REPLACE INTO media_items (
                 entryId, id, media_type, title, poster_path, customPoster,
                 release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
-                genres, imdb_id, director, score, userRating, watchDate, watchStatus, format, comment,
+                genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, format, comment,
                 isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                 @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
-                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @format, @comment,
+                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @format, @comment,
                 @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
@@ -500,12 +533,12 @@ class DatabaseService {
                 INSERT OR REPLACE INTO media_items (
                     entryId, id, media_type, title, poster_path, customPoster,
                     release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
-                    genres, imdb_id, director, score, userRating, watchDate, watchStatus, format, comment,
+                    genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, format, comment,
                     isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
                 ) VALUES (
                     @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                     @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
-                    @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @format, @comment,
+                    @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @format, @comment,
                     @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
                 )
             `);
@@ -592,12 +625,16 @@ class DatabaseService {
      * Safely merges TMDB season metadata into tv_seasons for a show without overwriting
      * any user-owned tracking fields (watchStatus, userRating, startDate, finishDate, customPoster, format, isRewatch, comment).
      * Excludes Season 0 (Specials) by default.
+     * When `options.pruneRemoved` is true (e.g. when switching TMDB Episode Groupings),
+     * stale season_numbers no longer in `tmdbSeasons` are removed while preserving overlapping tracked seasons.
      * @param {string} parentEntryId
      * @param {Array} tmdbSeasons
      * @param {boolean} [triggerBackup=true]
+     * @param {{ pruneRemoved?: boolean }} [options={}]
      * @returns {Array} Updated ordered list of seasons for this show
      */
-    syncShowSeasons(parentEntryId, tmdbSeasons, triggerBackup = true) {
+    syncShowSeasons(parentEntryId, tmdbSeasons, triggerBackup = true, options = {}) {
+        const pruneRemoved = Boolean(options && options.pruneRemoved);
         if (!parentEntryId || !Array.isArray(tmdbSeasons)) {
             return this.getSeasonsByShow(parentEntryId);
         }
@@ -610,14 +647,44 @@ class DatabaseService {
         }
 
         const regularSeasons = tmdbSeasons
-            .filter(s => s && Number.isInteger(Number(s.season_number)) && Number(s.season_number) > 0)
+            .filter(s => {
+                if (!s || !Number.isInteger(Number(s.season_number)) || Number(s.season_number) <= 0) {
+                    return false;
+                }
+                if (s.episode_count !== undefined && s.episode_count !== null && Number(s.episode_count) <= 0) {
+                    return false;
+                }
+                return true;
+            })
             .sort((a, b) => Number(a.season_number) - Number(b.season_number));
 
         const syncTx = this.db.transaction((seasonsList) => {
+            // Remove any stale unreleased 0-episode TBA placeholders that have no user tracking data
+            this.db.prepare(`
+                DELETE FROM tv_seasons
+                WHERE parentEntryId = ?
+                  AND (episode_count IS NULL OR episode_count <= 0)
+                  AND watchStatus = 'not_watched'
+                  AND (userRating IS NULL OR userRating = 0)
+                  AND (startDate IS NULL OR startDate = '')
+                  AND (finishDate IS NULL OR finishDate = '')
+                  AND (customPoster IS NULL OR customPoster = '')
+            `).run(parentEntryId);
+
             const existingRows = this.db
                 .prepare('SELECT seasonEntryId, season_number FROM tv_seasons WHERE parentEntryId = ?')
                 .all(parentEntryId);
             const existingByNum = new Map(existingRows.map(r => [Number(r.season_number), r.seasonEntryId]));
+            const incomingNums = new Set(seasonsList.map(s => Number(s.season_number)));
+
+            if (pruneRemoved && seasonsList.length > 0) {
+                const deleteStmt = this.db.prepare('DELETE FROM tv_seasons WHERE seasonEntryId = ?');
+                for (const row of existingRows) {
+                    if (!incomingNums.has(Number(row.season_number))) {
+                        deleteStmt.run(row.seasonEntryId);
+                    }
+                }
+            }
 
             const insertStmt = this.db.prepare(`
                 INSERT INTO tv_seasons (

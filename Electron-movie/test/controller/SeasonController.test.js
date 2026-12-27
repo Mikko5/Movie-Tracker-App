@@ -5,13 +5,18 @@
 
 jest.mock('../../src/model/ApiService.js', () => ({
     getTvShowDetails: jest.fn(),
-    getSeasonPosters: jest.fn()
+    getSeasonPosters: jest.fn(),
+    getAllPosters: jest.fn(),
+    getTvEpisodeGroups: jest.fn().mockResolvedValue([]),
+    getTvEpisodeGroupDetails: jest.fn()
 }));
 
 jest.mock('../../src/view/SeasonListView.js', () => ({
     renderSeasons: jest.fn(),
     resetExpandedSeason: jest.fn(),
-    toggleExpandedSeason: jest.fn()
+    toggleExpandedSeason: jest.fn(),
+    renderEpisodeGroupSelector: jest.fn(),
+    setEpisodeGroupSelectDisabled: jest.fn()
 }));
 
 jest.mock('../../src/controller/ModalManager.js', () => ({
@@ -156,5 +161,81 @@ describe('SeasonController', () => {
         await SeasonController.handleResetSeasonPoster('tv-bcs:s1');
         expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:update-season', 'tv-bcs:s1', { customPoster: null });
         expect(model.getSeasonsForShow('tv-bcs')[0].customPoster).toBe('');
+    });
+
+    test('handleEpisodeGroupChange switches flattened anime show to multi-season Episode Group and Refresh preserves it', async () => {
+        const kaiju = {
+            entryId: 'tv-kaiju',
+            id: 207468,
+            media_type: 'tv',
+            title: 'Kaiju No. 8',
+            watchStatus: 'watched',
+            userRating: 0,
+            number_of_seasons: 1,
+            number_of_episodes: 23,
+            episodeGroupId: null,
+            episodeGroupName: null
+        };
+        model.setItems([kaiju]);
+        model.setSeasonsForShow('tv-kaiju', [
+            { seasonEntryId: 'tv-kaiju:s1', parentEntryId: 'tv-kaiju', season_number: 1, name: 'Season 1', episode_count: 23, watchStatus: 'watched', userRating: 4.5 }
+        ]);
+
+        ApiService.getTvEpisodeGroups.mockResolvedValueOnce([
+            { id: 'grp-seasons', name: 'Seasons', type: 7, typeLabel: 'TV', group_count: 2, episode_count: 23 }
+        ]);
+        ApiService.getTvEpisodeGroupDetails.mockResolvedValue({
+            id: 'grp-seasons',
+            name: 'Seasons',
+            type: 7,
+            seasons: [
+                { tmdbSeasonId: null, season_number: 1, name: 'Season 1', air_date: '2024-04-13', episode_count: 12, poster_path: null },
+                { tmdbSeasonId: null, season_number: 2, name: 'Season 2', air_date: '2025-07-19', episode_count: 11, poster_path: null }
+            ]
+        });
+
+        window.electronAPI.invoke.mockImplementation((channel, ...args) => {
+            if (channel === 'db:sync-seasons') {
+                const [parentId, incoming] = args;
+                return Promise.resolve(incoming.map(s => ({
+                    seasonEntryId: `${parentId}:s${s.season_number}`,
+                    parentEntryId: parentId,
+                    ...s,
+                    watchStatus: s.season_number === 1 ? 'watched' : 'not_watched',
+                    userRating: s.season_number === 1 ? 4.5 : 0
+                })));
+            }
+            if (channel === 'db:update-media') return Promise.resolve(args[1]);
+            return Promise.resolve(null);
+        });
+
+        await SeasonController.openForShow(model.findByEntryId('tv-kaiju'));
+        await SeasonController.handleEpisodeGroupChange('grp-seasons');
+
+        const updatedShow = model.findByEntryId('tv-kaiju');
+        expect(updatedShow.episodeGroupId).toBe('grp-seasons');
+        expect(updatedShow.episodeGroupName).toBe('Seasons');
+        expect(updatedShow.number_of_seasons).toBe(2);
+        // Adding unwatched Season 2 rolls status from watched -> watching
+        expect(updatedShow.watchStatus).toBe('watching');
+        expect(model.getSeasonsForShow('tv-kaiju')).toHaveLength(2);
+        expect(window.electronAPI.invoke).toHaveBeenCalledWith(
+            'db:sync-seasons',
+            'tv-kaiju',
+            expect.any(Array),
+            { pruneRemoved: true }
+        );
+
+        // Refresh Seasons uses the active Episode Group instead of reverting to default Season 1
+        ApiService.getTvShowDetails.mockClear();
+        ApiService.getTvEpisodeGroupDetails.mockClear();
+        await SeasonController.syncSeasonsFromTmdb(updatedShow, { notify: true });
+        expect(ApiService.getTvEpisodeGroupDetails).toHaveBeenCalledWith('grp-seasons', showMessage);
+        expect(ApiService.getTvShowDetails).not.toHaveBeenCalled();
+
+        // Fetch Poster for an Episode Group season goes directly to show posters
+        ApiService.getAllPosters.mockResolvedValueOnce(['/kaiju-s2-poster.jpg']);
+        await SeasonController.handleFetchSeasonPoster('tv-kaiju:s2');
+        expect(ApiService.getAllPosters).toHaveBeenCalledWith(207468, showMessage, 'tv');
     });
 });

@@ -100,6 +100,7 @@ const getDOMElements = () => {
         tvSeasonsProgressText: document.getElementById('tv-seasons-progress-text'),
         tvSeasonsProgressFill: document.getElementById('tv-seasons-progress-fill'),
         tvSeasonsList: document.getElementById('tv-seasons-list'),
+        tvEpisodeGroupSelect: document.getElementById('tv-episode-group-select'),
         refreshSeasonsBtn: document.getElementById('refresh-seasons-btn'),
         editBtn: document.getElementById('edit-btn'),
         infoChangePosterBtn: document.getElementById('info-change-poster-btn'),

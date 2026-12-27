@@ -459,10 +459,10 @@ ipcMain.handle('db:get-all-seasons', async () => {
     }
 });
 
-ipcMain.handle('db:sync-seasons', async (event, parentEntryId, tmdbSeasons) => {
+ipcMain.handle('db:sync-seasons', async (event, parentEntryId, tmdbSeasons, options) => {
     try {
         prefetchedStartupMedia = null;
-        return DatabaseService.syncShowSeasons(parentEntryId, tmdbSeasons);
+        return DatabaseService.syncShowSeasons(parentEntryId, tmdbSeasons, true, options || {});
     } catch (err) {
         console.error('db:sync-seasons failed:', err);
         return { error: err.message };

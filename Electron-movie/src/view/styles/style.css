@@ -1396,8 +1396,41 @@ select option {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px;
     margin-bottom: 8px;
+}
+
+.seasons-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.season-group-select {
+    height: 28px;
+    max-width: 230px;
+    padding: 0 24px 0 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-line);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: 0.74rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.season-group-select:hover:not(:disabled) {
+    border-color: var(--border-focus);
+    background-color: var(--bg-hover);
+}
+
+.season-group-select:disabled {
+    opacity: 0.55;
+    cursor: default;
 }
 
 .seasons-header-left {

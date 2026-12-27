@@ -7,7 +7,9 @@ import {
     adaptTvSearchResult,
     adaptMovieDetails,
     adaptTvDetails,
-    adaptTvSeasons
+    adaptTvSeasons,
+    adaptTvEpisodeGroups,
+    adaptEpisodeGroupToSeasons
 } from '../../src/model/TmdbAdapter.js';
 
 describe('TmdbAdapter', () => {
@@ -137,10 +139,11 @@ describe('TmdbAdapter', () => {
             expect(adapted.entryId).toBeTruthy();
         });
 
-        test('adaptTvSeasons excludes Season 0 and sorts ascending', () => {
+        test('adaptTvSeasons excludes Season 0 and unreleased 0-episode TBA seasons and sorts ascending', () => {
             const adapted = adaptTvSeasons([
                 { id: 3, season_number: 2, name: 'Season 2', episode_count: 10 },
                 { id: 1, season_number: 0, name: 'Specials', episode_count: 6 },
+                { id: 4, season_number: 4, name: 'Season 4', episode_count: 0, air_date: null },
                 { id: 2, season_number: 1, name: 'Season 1', episode_count: 10 }
             ]);
             expect(adapted.map(s => s.season_number)).toEqual([1, 2]);
@@ -163,6 +166,59 @@ describe('TmdbAdapter', () => {
                 number_of_episodes: null,
                 imdb_id: ''
             });
+        });
+    });
+
+    describe('adaptTvEpisodeGroups & adaptEpisodeGroupToSeasons', () => {
+        test('normalizes TMDB episode groups and filters out empty groupings', () => {
+            const adapted = adaptTvEpisodeGroups([
+                { id: 'grp-empty', name: 'Empty', type: 6, group_count: 0, episode_count: 0 },
+                { id: 'grp-seasons', name: 'Seasons', type: 7, group_count: 2, episode_count: 23, description: 'Broadcast seasons' }
+            ]);
+
+            expect(adapted).toEqual([
+                {
+                    id: 'grp-seasons',
+                    name: 'Seasons',
+                    type: 7,
+                    typeLabel: 'TV',
+                    group_count: 2,
+                    episode_count: 23,
+                    description: 'Broadcast seasons'
+                }
+            ]);
+        });
+
+        test('converts episode group sub-groups into normalized seasons, excluding order-0 Specials and 0-episode groups', () => {
+            const seasons = adaptEpisodeGroupToSeasons({
+                id: 'grp-kaiju',
+                name: 'Seasons',
+                groups: [
+                    { order: 0, name: 'Specials', episodes: [{ id: 1, air_date: '2025-07-05' }] },
+                    { order: 3, name: 'Season 3 (TBA)', episodes: [] },
+                    {
+                        order: 2,
+                        name: 'Season 2',
+                        episodes: [
+                            { id: 13, air_date: '2025-07-19' },
+                            { id: 14, air_date: '2025-07-26' }
+                        ]
+                    },
+                    {
+                        order: 1,
+                        name: 'Season 1',
+                        episodes: [
+                            { id: 2, air_date: '2024-04-20' },
+                            { id: 1, air_date: '2024-04-13' }
+                        ]
+                    }
+                ]
+            });
+
+            expect(seasons).toEqual([
+                { tmdbSeasonId: null, season_number: 1, name: 'Season 1', air_date: '2024-04-13', episode_count: 2, poster_path: null },
+                { tmdbSeasonId: null, season_number: 2, name: 'Season 2', air_date: '2025-07-19', episode_count: 2, poster_path: null }
+            ]);
         });
     });
 });

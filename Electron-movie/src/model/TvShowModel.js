@@ -85,7 +85,13 @@ export class TvShowModel extends MediaModel {
     setSeasonsForShow(parentEntryId, seasons) {
         if (!parentEntryId) return;
         const normalized = (Array.isArray(seasons) ? seasons : [])
-            .filter(s => s && Number(s.season_number) > 0)
+            .filter(s => {
+                if (!s || Number(s.season_number) <= 0) return false;
+                const isZeroEpTba = s.episode_count !== undefined && s.episode_count !== null && Number(s.episode_count) <= 0;
+                const isUntouched = (!s.watchStatus || s.watchStatus === 'not_watched') &&
+                    !Number(s.userRating) && !s.startDate && !s.finishDate && !s.customPoster;
+                return !(isZeroEpTba && isUntouched);
+            })
             .sort((a, b) => Number(a.season_number) - Number(b.season_number));
         this.seasonsByShow.set(parentEntryId, normalized);
         this.compositeCache.delete(parentEntryId);
@@ -156,9 +162,11 @@ export class TvShowModel extends MediaModel {
         return this.getSeasonsForShow(parentEntryId);
     }
 
-    async persistSyncSeasons(parentEntryId, tmdbSeasons, showMessage) {
+    async persistSyncSeasons(parentEntryId, tmdbSeasons, showMessage, options = null) {
         try {
-            const result = await window.electronAPI.invoke('db:sync-seasons', parentEntryId, tmdbSeasons);
+            const result = options
+                ? await window.electronAPI.invoke('db:sync-seasons', parentEntryId, tmdbSeasons, options)
+                : await window.electronAPI.invoke('db:sync-seasons', parentEntryId, tmdbSeasons);
             if (result && result.error) {
                 if (showMessage) showMessage('Failed to sync TV seasons.', 'error');
                 console.error('Error syncing TV seasons:', result.error);

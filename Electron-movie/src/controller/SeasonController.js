@@ -13,6 +13,7 @@ import * as ModalManager from './ModalManager.js';
 import { showMessage } from '../view/UIHelpers.js';
 
 let tvSeasonsList = null;
+let tvEpisodeGroupSelect = null;
 let refreshSeasonsBtn = null;
 let getModel = () => tvShowModel;
 let onShowUpdatedCallback = null;
@@ -20,6 +21,7 @@ let onShowUpdatedCallback = null;
 let activeShowEntryId = null;
 let isSyncing = false;
 const seasonPosterCache = new Map();
+const episodeGroupsCache = new Map();
 
 /**
  * Initializes SeasonController with DOM references and coordinator hooks.
@@ -28,6 +30,7 @@ const seasonPosterCache = new Map();
  */
 export const initSeasonController = (elements = {}, hooks = {}) => {
     tvSeasonsList = elements.tvSeasonsList || null;
+    tvEpisodeGroupSelect = elements.tvEpisodeGroupSelect || null;
     refreshSeasonsBtn = elements.refreshSeasonsBtn || null;
     getModel = hooks.getModel || (() => tvShowModel);
     onShowUpdatedCallback = hooks.onShowUpdated || null;
@@ -36,10 +39,11 @@ export const initSeasonController = (elements = {}, hooks = {}) => {
 };
 
 /**
- * Clears cached poster results (useful for tests).
+ * Clears cached poster and episode group results (useful for tests).
  */
 export const clearPosterCache = () => {
     seasonPosterCache.clear();
+    episodeGroupsCache.clear();
 };
 
 const getActiveShow = () => {
@@ -57,6 +61,67 @@ const renderActiveSeasons = (loading = false) => {
 };
 
 /**
+ * Lazily fetches available TMDB Episode Groups for the active show, enriches each option
+ * with exact filtered season/episode counts (excluding order-0 Specials & 0-episode TBAs),
+ * and caches the adapted seasons so switching groupings is instant.
+ * @param {Object} show
+ */
+const loadEpisodeGroupsForShow = async (show) => {
+    if (!show || !show.id) {
+        SeasonListView.renderEpisodeGroupSelector([], show ? show.episodeGroupId : null, show ? show.episodeGroupName : null);
+        return;
+    }
+
+    if (episodeGroupsCache.has(show.id)) {
+        const cached = episodeGroupsCache.get(show.id);
+        SeasonListView.renderEpisodeGroupSelector(cached, show.episodeGroupId || null, show.episodeGroupName || null);
+        return;
+    }
+
+    // Immediately show active grouping (or hide if none) while fetching available options
+    SeasonListView.renderEpisodeGroupSelector([], show.episodeGroupId || null, show.episodeGroupName || null);
+
+    if (typeof ApiService.getTvEpisodeGroups !== 'function') return;
+
+    const rawGroups = await ApiService.getTvEpisodeGroups(show.id);
+    if (!Array.isArray(rawGroups)) return;
+
+    // Enrich up to 5 groups with exact filtered season & episode counts so dropdown labels match reality
+    let enrichedGroups = rawGroups;
+    if (rawGroups.length > 0 && typeof ApiService.getTvEpisodeGroupDetails === 'function') {
+        const toInspect = rawGroups.slice(0, 5);
+        const inspected = await Promise.all(
+            toInspect.map(async (group) => {
+                try {
+                    const details = await ApiService.getTvEpisodeGroupDetails(group.id);
+                    if (details && Array.isArray(details.seasons)) {
+                        const filteredCount = details.seasons.length;
+                        const filteredEpisodes = details.seasons.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
+                        return {
+                            ...group,
+                            group_count: filteredCount,
+                            episode_count: filteredEpisodes,
+                            _seasons: details.seasons
+                        };
+                    }
+                } catch (_) {
+                    // Fall back to raw group metadata if detail fetch fails
+                }
+                return group;
+            })
+        );
+        enrichedGroups = [...inspected, ...rawGroups.slice(5)].filter(g => Number(g.group_count) > 0);
+    }
+
+    episodeGroupsCache.set(show.id, enrichedGroups);
+
+    if (activeShowEntryId === show.entryId) {
+        const latestShow = getModel().findByEntryId(show.entryId) || show;
+        SeasonListView.renderEpisodeGroupSelector(enrichedGroups, latestShow.episodeGroupId || null, latestShow.episodeGroupName || null);
+    }
+};
+
+/**
  * Loads seasons when a TV show Info modal opens, lazily backfilling from TMDB if none exist yet.
  * @param {Object} show
  */
@@ -64,6 +129,9 @@ export const openForShow = async (show) => {
     if (!show || show.media_type !== 'tv') return;
     activeShowEntryId = show.entryId;
     SeasonListView.resetExpandedSeason();
+
+    // Load available TMDB episode groups in the background (non-blocking)
+    loadEpisodeGroupsForShow(show);
 
     const model = getModel();
     let seasons = model.getSeasonsForShow(show.entryId);
@@ -86,8 +154,8 @@ export const openForShow = async (show) => {
 };
 
 /**
- * Fetches latest seasons from TMDB and safely merges them into SQLite without overwriting
- * user watchStatus, ratings, dates, or custom posters. Reusable hook for future auto-sync.
+ * Fetches latest seasons from TMDB (respecting any active episodeGroupId) and safely merges
+ * them into SQLite without overwriting user watchStatus, ratings, dates, or custom posters.
  * @param {Object} show
  * @param {Object} [options={}]
  */
@@ -100,30 +168,47 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
         refreshSeasonsBtn.disabled = true;
         refreshSeasonsBtn.textContent = 'Refreshing...';
     }
+    SeasonListView.setEpisodeGroupSelectDisabled(true);
 
     try {
-        const details = await ApiService.getTvShowDetails(show.id, showMessage);
-        if (!details || !Array.isArray(details.seasons)) {
+        let fetchedSeasons = null;
+        if (show.episodeGroupId && typeof ApiService.getTvEpisodeGroupDetails === 'function') {
+            const groupDetails = await ApiService.getTvEpisodeGroupDetails(show.episodeGroupId, showMessage);
+            fetchedSeasons = groupDetails && Array.isArray(groupDetails.seasons) ? groupDetails.seasons : null;
+        } else {
+            const details = await ApiService.getTvShowDetails(show.id, showMessage);
+            fetchedSeasons = details && Array.isArray(details.seasons) ? details.seasons : null;
+        }
+
+        if (!Array.isArray(fetchedSeasons)) {
             renderActiveSeasons(false);
             return null;
         }
 
         const model = getModel();
-        const synced = await model.persistSyncSeasons(show.entryId, details.seasons, showMessage);
+        const synced = await model.persistSyncSeasons(show.entryId, fetchedSeasons, showMessage);
         if (!synced) {
             renderActiveSeasons(false);
             return null;
         }
 
-        // Keep parent show's in-memory counts in sync without altering user-owned fields
+        // Keep parent show's in-memory counts and derived watch status in sync
         const totalEpisodes = synced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
         const currentShow = model.findByEntryId(show.entryId) || show;
-        const updatedShow = {
+        let updatedShow = {
             ...currentShow,
             number_of_seasons: synced.length > 0 ? synced.length : currentShow.number_of_seasons,
             number_of_episodes: synced.length > 0 ? totalEpisodes : currentShow.number_of_episodes
         };
         model.updateItem(show.entryId, updatedShow);
+
+        const composite = model.getComposite(updatedShow);
+        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
+        if (derivedStatus !== updatedShow.watchStatus) {
+            updatedShow = { ...updatedShow, watchStatus: derivedStatus };
+            model.updateItem(show.entryId, updatedShow);
+            await model.persistUpdate(show.entryId, updatedShow, showMessage);
+        }
 
         if (activeShowEntryId === show.entryId) {
             renderActiveSeasons(false);
@@ -140,6 +225,143 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
         if (refreshSeasonsBtn) {
             refreshSeasonsBtn.disabled = false;
             refreshSeasonsBtn.textContent = 'Refresh Seasons';
+        }
+        SeasonListView.setEpisodeGroupSelectDisabled(false);
+    }
+};
+
+/**
+ * Switches the active TV show between Default TMDB seasons and a TMDB Episode Group.
+ * Preserves overlapping season tracking data and confirms before pruning tracked extra seasons.
+ * @param {string} newGroupId - TMDB episode group ID, or empty string for Default TMDB seasons
+ */
+export const handleEpisodeGroupChange = async (newGroupId) => {
+    const show = getActiveShow();
+    if (!show || !show.id || isSyncing) return null;
+
+    const targetGroupId = newGroupId ? String(newGroupId) : null;
+    const prevGroupId = show.episodeGroupId || null;
+    if (targetGroupId === prevGroupId) return null;
+
+    const revertSelector = () => {
+        const cachedGroups = episodeGroupsCache.get(show.id) || [];
+        SeasonListView.renderEpisodeGroupSelector(cachedGroups, prevGroupId, show.episodeGroupName || null);
+    };
+
+    isSyncing = true;
+    SeasonListView.setEpisodeGroupSelectDisabled(true);
+    if (refreshSeasonsBtn) {
+        refreshSeasonsBtn.disabled = true;
+    }
+
+    try {
+        let nextSeasons = null;
+        let targetGroupName = null;
+
+        if (targetGroupId) {
+            const cachedGroups = episodeGroupsCache.get(show.id) || [];
+            const cachedEntry = cachedGroups.find(g => g.id === targetGroupId);
+            if (cachedEntry && Array.isArray(cachedEntry._seasons) && cachedEntry._seasons.length > 0) {
+                nextSeasons = cachedEntry._seasons;
+                targetGroupName = cachedEntry.name || 'Alternate Grouping';
+            } else {
+                const groupDetails = await ApiService.getTvEpisodeGroupDetails(targetGroupId, showMessage);
+                if (!groupDetails || !Array.isArray(groupDetails.seasons) || groupDetails.seasons.length === 0) {
+                    revertSelector();
+                    return null;
+                }
+                nextSeasons = groupDetails.seasons;
+                targetGroupName = groupDetails.name || 'Alternate Grouping';
+            }
+        } else {
+            const details = await ApiService.getTvShowDetails(show.id, showMessage);
+            if (!details || !Array.isArray(details.seasons) || details.seasons.length === 0) {
+                revertSelector();
+                return null;
+            }
+            nextSeasons = details.seasons;
+            targetGroupName = null;
+        }
+
+        const model = getModel();
+        const existingSeasons = model.getSeasonsForShow(show.entryId);
+        const incomingNums = new Set(nextSeasons.map(s => Number(s.season_number)));
+        const trackedRemoved = existingSeasons.filter(s =>
+            !incomingNums.has(Number(s.season_number)) && (
+                (s.watchStatus && s.watchStatus !== 'not_watched') ||
+                Number(s.userRating) > 0 ||
+                Boolean(s.startDate) ||
+                Boolean(s.finishDate) ||
+                Boolean(s.customPoster)
+            )
+        );
+
+        if (trackedRemoved.length > 0 && window.electronAPI && typeof window.electronAPI.invoke === 'function') {
+            const confirmed = await window.electronAPI.invoke('show-confirm-dialog', {
+                title: 'Switch Season Grouping',
+                message: `Switching to ${targetGroupName || 'Default TMDB Seasons'} will remove ${trackedRemoved.length} tracked season${trackedRemoved.length === 1 ? '' : 's'}.`,
+                detail: 'Seasons that exist in both groupings keep their ratings, dates, and custom posters. Removed seasons cannot be restored automatically.',
+                confirmLabel: 'Switch Grouping',
+                cancelLabel: 'Cancel'
+            });
+            if (!confirmed) {
+                revertSelector();
+                return null;
+            }
+        }
+
+        const synced = await model.persistSyncSeasons(show.entryId, nextSeasons, showMessage, { pruneRemoved: true });
+        if (!synced) {
+            revertSelector();
+            return null;
+        }
+
+        // Clear cached season posters for this show since season numbers may map differently now
+        for (const key of Array.from(seasonPosterCache.keys())) {
+            if (key.startsWith(`${show.id}:`)) {
+                seasonPosterCache.delete(key);
+            }
+        }
+
+        const totalEpisodes = synced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
+        const latestShow = model.findByEntryId(show.entryId) || show;
+        let updatedShow = {
+            ...latestShow,
+            episodeGroupId: targetGroupId,
+            episodeGroupName: targetGroupName,
+            number_of_seasons: synced.length,
+            number_of_episodes: totalEpisodes
+        };
+        model.updateItem(show.entryId, updatedShow);
+
+        // Re-derive show status from new season set (e.g. adding unwatched Season 2 moves Watched -> Watching)
+        const composite = model.getComposite(updatedShow);
+        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
+        if (derivedStatus !== updatedShow.watchStatus) {
+            updatedShow = { ...updatedShow, watchStatus: derivedStatus };
+            model.updateItem(show.entryId, updatedShow);
+        }
+
+        await model.persistUpdate(show.entryId, updatedShow, showMessage);
+
+        SeasonListView.resetExpandedSeason();
+        if (activeShowEntryId === show.entryId) {
+            renderActiveSeasons(false);
+            const cachedGroups = episodeGroupsCache.get(show.id) || [];
+            SeasonListView.renderEpisodeGroupSelector(cachedGroups, updatedShow.episodeGroupId, updatedShow.episodeGroupName);
+        }
+        if (onShowUpdatedCallback) {
+            onShowUpdatedCallback(updatedShow);
+        }
+
+        const label = targetGroupName || 'Default TMDB Seasons';
+        showMessage(`Switched ${updatedShow.title} to ${label} (${synced.length} ${synced.length === 1 ? 'season' : 'seasons'}).`, 'success');
+        return synced;
+    } finally {
+        isSyncing = false;
+        SeasonListView.setEpisodeGroupSelectDisabled(false);
+        if (refreshSeasonsBtn) {
+            refreshSeasonsBtn.disabled = false;
         }
     }
 };
@@ -225,7 +447,7 @@ export const handleFetchSeasonPoster = async (seasonEntryId, triggerBtn = null) 
     const season = model.getSeasonsForShow(show.entryId).find(s => s.seasonEntryId === seasonEntryId);
     if (!season) return;
 
-    const cacheKey = `${show.id}:s${season.season_number}`;
+    const cacheKey = show.episodeGroupId ? `${show.id}:group` : `${show.id}:s${season.season_number}`;
     const cached = seasonPosterCache.get(cacheKey);
     if (cached && cached.length > 0) {
         ModalManager.push('poster', {
@@ -244,7 +466,10 @@ export const handleFetchSeasonPoster = async (seasonEntryId, triggerBtn = null) 
     }
 
     try {
-        const posters = await ApiService.getSeasonPosters(show.id, season.season_number, showMessage);
+        // Episode group seasons don't map to TMDB /season/{n}/images, so jump straight to show posters
+        const posters = show.episodeGroupId
+            ? await ApiService.getAllPosters(show.id, showMessage, 'tv')
+            : await ApiService.getSeasonPosters(show.id, season.season_number, showMessage);
         if (posters && posters.length > 0) {
             seasonPosterCache.set(cacheKey, posters);
             ModalManager.push('poster', {
@@ -281,6 +506,12 @@ export const handleResetSeasonPoster = async (seasonEntryId) => {
  * Wires delegated event listeners for Refresh Seasons and inline Season rows.
  */
 export const setupEventListeners = () => {
+    if (tvEpisodeGroupSelect) {
+        tvEpisodeGroupSelect.addEventListener('change', (event) => {
+            handleEpisodeGroupChange(event.target.value);
+        });
+    }
+
     if (refreshSeasonsBtn) {
         refreshSeasonsBtn.addEventListener('click', () => {
             const show = getActiveShow();
