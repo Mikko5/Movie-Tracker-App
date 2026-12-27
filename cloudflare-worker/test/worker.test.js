@@ -130,6 +130,23 @@ describe('Cloudflare Worker: TMDB Edge Proxy', () => {
             const data = await res.json();
             assert.equal(data.results.length, 0);
         });
+
+        test('returns empty results immediately for blank /search/tv query', async () => {
+            const req = new Request('https://tmdb-proxy.workers.dev/3/search/tv?query=%20', {
+                headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+            });
+
+            const res = await worker.fetch(req, validEnv, {});
+            assert.equal(res.status, 200);
+            assert.equal(res.headers.get('Cache-Control'), 'public, max-age=3600');
+            const data = await res.json();
+            assert.deepEqual(data, {
+                page: 1,
+                results: [],
+                total_pages: 0,
+                total_results: 0
+            });
+        });
     });
 
     describe('Path Whitelisting', () => {
@@ -221,6 +238,50 @@ describe('Cloudflare Worker: TMDB Edge Proxy', () => {
                 assert.equal(res.headers.get('Cache-Control'), 'no-store');
                 const data = await res.json();
                 assert.ok(data.error.includes('Unable to contact movie database'));
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        });
+
+        test('forwards /search/tv, /tv/{id}?append_to_response=external_ids, and /tv/{id}/images upstream', async () => {
+            const originalFetch = globalThis.fetch;
+            try {
+                const calledUrls = [];
+                globalThis.fetch = async (url) => {
+                    calledUrls.push(url);
+                    return new Response(JSON.stringify({ id: 1396, name: 'Breaking Bad', external_ids: { imdb_id: 'tt0903747' } }), {
+                        status: 200,
+                        statusText: 'OK',
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+                };
+
+                const searchReq = new Request('https://tmdb-proxy.workers.dev/3/search/tv?query=Breaking%20Bad', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const searchRes = await worker.fetch(searchReq, validEnv, {});
+                assert.equal(searchRes.status, 200);
+                assert.ok(searchRes.headers.get('Cache-Control').includes('max-age=300'));
+
+                const detailsReq = new Request('https://tmdb-proxy.workers.dev/3/tv/1396?append_to_response=images,external_ids,bad_value', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const detailsRes = await worker.fetch(detailsReq, validEnv, {});
+                assert.equal(detailsRes.status, 200);
+                assert.ok(detailsRes.headers.get('Cache-Control').includes('max-age=43200'));
+                assert.ok(calledUrls[1].includes('/3/tv/1396'));
+                assert.ok(
+                    calledUrls[1].includes('append_to_response=external_ids%2Cimages') ||
+                    calledUrls[1].includes('append_to_response=external_ids,images')
+                );
+                assert.ok(!calledUrls[1].includes('bad_value'));
+
+                const imagesReq = new Request('https://tmdb-proxy.workers.dev/3/tv/1396/images?include_image_language=null%2Cen', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const imagesRes = await worker.fetch(imagesReq, validEnv, {});
+                assert.equal(imagesRes.status, 200);
+                assert.ok(calledUrls[2].includes('/3/tv/1396/images'));
             } finally {
                 globalThis.fetch = originalFetch;
             }

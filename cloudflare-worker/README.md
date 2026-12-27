@@ -118,11 +118,15 @@ curl.exe -i -H "X-App-Key: MovieTracker-Client-Secure-2026" -H "Origin: https://
 
 The proxy enforces a strict whitelist allowing only safe read endpoints:
 - `GET /3/search/movie?query=...`
-- `GET /3/movie/{id}` (supporting `?append_to_response=credits,images,videos`)
+- `GET /3/search/tv?query=...`
+- `GET /3/movie/{id}` (supporting `?append_to_response=credits,images,videos,external_ids`)
 - `GET /3/movie/{id}/(credits|images|videos)`
+- `GET /3/tv/{id}` (supporting `?append_to_response=credits,images,videos,external_ids`)
+- `GET /3/tv/{id}/(credits|images|videos|external_ids)`
 - `GET /3/trending/movie/(day|week)`
 - `GET /3/movie/(popular|top_rated|now_playing|upcoming)`
 - `GET /3/genre/movie/list`
+- `GET /3/genre/tv/list`
 
 ---
 

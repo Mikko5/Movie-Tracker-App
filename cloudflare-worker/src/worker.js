@@ -131,7 +131,7 @@ export default {
         }
 
         // 6. Short-Circuit Empty Searches
-        if (normalizedPath === '/search/movie') {
+        if (normalizedPath === '/search/movie' || normalizedPath === '/search/tv') {
             const query = url.searchParams.get('query');
             if (!query || query.trim() === '') {
                 return new Response(JSON.stringify({ page: 1, results: [], total_pages: 0, total_results: 0 }), {
@@ -145,12 +145,16 @@ export default {
             }
         }
 
-        // 7. Strict Path Whitelisting (Includes trailers, credits, images, discovery & genre list)
+        // 7. Strict Path Whitelisting (Includes movies, TV shows, trailers, credits, images, external_ids, discovery & genre lists)
         const isAllowed =
             normalizedPath === '/search/movie' ||
+            normalizedPath === '/search/tv' ||
             normalizedPath === '/genre/movie/list' ||
+            normalizedPath === '/genre/tv/list' ||
             /^\/movie\/[0-9]{1,10}$/.test(normalizedPath) ||
             /^\/movie\/[0-9]{1,10}\/(credits|images|videos)$/.test(normalizedPath) ||
+            /^\/tv\/[0-9]{1,10}$/.test(normalizedPath) ||
+            /^\/tv\/[0-9]{1,10}\/(credits|images|videos|external_ids)$/.test(normalizedPath) ||
             /^\/trending\/movie\/(day|week)$/.test(normalizedPath) ||
             /^\/movie\/(popular|top_rated|now_playing|upcoming)$/.test(normalizedPath);
 
@@ -169,7 +173,7 @@ export default {
         for (const [key, value] of url.searchParams.entries()) {
             if (ALLOWED_QUERY_PARAMS.has(key)) {
                 if (key === 'append_to_response') {
-                    const safeValues = value.split(',').map(v => v.trim()).filter(v => ['credits', 'images', 'videos'].includes(v));
+                    const safeValues = value.split(',').map(v => v.trim()).filter(v => ['credits', 'images', 'videos', 'external_ids'].includes(v));
                     if (safeValues.length > 0) {
                         safeValues.sort();
                         cleanParams.set(key, safeValues.join(','));
