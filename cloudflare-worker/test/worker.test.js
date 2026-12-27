@@ -282,6 +282,26 @@ describe('Cloudflare Worker: TMDB Edge Proxy', () => {
                 const imagesRes = await worker.fetch(imagesReq, validEnv, {});
                 assert.equal(imagesRes.status, 200);
                 assert.ok(calledUrls[2].includes('/3/tv/1396/images'));
+
+                const seasonImagesReq = new Request('https://tmdb-proxy.workers.dev/3/tv/60059/season/1/images?include_image_language=null%2Cen', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const seasonImagesRes = await worker.fetch(seasonImagesReq, validEnv, {});
+                assert.equal(seasonImagesRes.status, 200);
+                assert.ok(calledUrls[3].includes('/3/tv/60059/season/1/images'));
+
+                const seasonDetailsReq = new Request('https://tmdb-proxy.workers.dev/3/tv/60059/season/1', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const seasonDetailsRes = await worker.fetch(seasonDetailsReq, validEnv, {});
+                assert.equal(seasonDetailsRes.status, 200);
+                assert.ok(calledUrls[4].includes('/3/tv/60059/season/1'));
+
+                const badSeasonReq = new Request('https://tmdb-proxy.workers.dev/3/tv/60059/season/1/rating', {
+                    headers: { 'X-App-Key': validEnv.CLIENT_KEY }
+                });
+                const badSeasonRes = await worker.fetch(badSeasonReq, validEnv, {});
+                assert.equal(badSeasonRes.status, 403);
             } finally {
                 globalThis.fetch = originalFetch;
             }

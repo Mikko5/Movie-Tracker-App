@@ -613,4 +613,67 @@ describe('DatabaseService', () => {
             DatabaseService.syncMediaList([], false);
         });
     });
+
+    describe('tv_seasons child table & safe merge', () => {
+        test('syncShowSeasons excludes Season 0, preserves user data/customPoster on refresh, and cascades on show delete', () => {
+            DatabaseService.insertMedia({
+                entryId: 'tv-cascade-1',
+                id: 60059,
+                media_type: 'tv',
+                title: 'Better Call Saul',
+                watchStatus: 'watching'
+            });
+
+            // Initial sync with Season 0 Specials + S1 + S2
+            const initial = DatabaseService.syncShowSeasons('tv-cascade-1', [
+                { id: 64929, season_number: 0, name: 'Specials', episode_count: 6, poster_path: '/spec.jpg' },
+                { id: 60223, season_number: 1, name: 'Season 1', air_date: '2015-02-08', episode_count: 10, poster_path: '/s1.jpg' },
+                { id: 72040, season_number: 2, name: 'Season 2', air_date: '2016-02-15', episode_count: 10, poster_path: '/s2.jpg' }
+            ], false);
+
+            expect(initial).toHaveLength(2);
+            expect(initial.map(s => s.season_number)).toEqual([1, 2]);
+
+            // User edits S1 (watched, rating, dates, custom poster, Excel-ready fields)
+            const edited = DatabaseService.updateSeason('tv-cascade-1:s1', {
+                watchStatus: 'watched',
+                userRating: 4.5,
+                startDate: '2026-08-11',
+                finishDate: '2026-09-06',
+                customPoster: '/my-custom-s1.jpg',
+                format: 'Netflix',
+                isRewatch: true,
+                comment: 'met fleur'
+            });
+            expect(edited.watchStatus).toBe('watched');
+            expect(edited.customPoster).toBe('/my-custom-s1.jpg');
+            expect(edited.format).toBe('Netflix');
+            expect(edited.isRewatch).toBe(true);
+
+            // Refresh from TMDB with updated episode count + new Season 3
+            const refreshed = DatabaseService.syncShowSeasons('tv-cascade-1', [
+                { id: 60223, season_number: 1, name: 'Season 1', air_date: '2015-02-08', episode_count: 10, poster_path: '/s1-new-tmdb.jpg' },
+                { id: 72040, season_number: 2, name: 'Season 2', air_date: '2016-02-15', episode_count: 10, poster_path: '/s2.jpg' },
+                { id: 83956, season_number: 3, name: 'Season 3', air_date: '2017-04-10', episode_count: 10, poster_path: '/s3.jpg' }
+            ], false);
+
+            expect(refreshed).toHaveLength(3);
+            // User data on S1 MUST be preserved while TMDB poster_path updated cleanly
+            expect(refreshed[0].watchStatus).toBe('watched');
+            expect(refreshed[0].userRating).toBe(4.5);
+            expect(refreshed[0].startDate).toBe('2026-08-11');
+            expect(refreshed[0].finishDate).toBe('2026-09-06');
+            expect(refreshed[0].customPoster).toBe('/my-custom-s1.jpg');
+            expect(refreshed[0].poster_path).toBe('/s1-new-tmdb.jpg');
+            expect(refreshed[2].watchStatus).toBe('not_watched');
+
+            // Grouped query returns seasons keyed by parentEntryId
+            const grouped = DatabaseService.getAllSeasonsGrouped();
+            expect(grouped['tv-cascade-1']).toHaveLength(3);
+
+            // Deleting parent TV show cascades and deletes all child tv_seasons rows
+            DatabaseService.deleteMedia('tv-cascade-1');
+            expect(DatabaseService.getSeasonsByShow('tv-cascade-1')).toHaveLength(0);
+        });
+    });
 });

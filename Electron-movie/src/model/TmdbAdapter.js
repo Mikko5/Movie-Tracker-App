@@ -67,6 +67,27 @@ export const adaptMovieDetails = (movieData) => {
 };
 
 /**
+ * Adapts TMDB TV `seasons[]` array, excluding Season 0 (Specials) by default
+ * and sorting regular seasons in ascending order.
+ * @param {Array} rawSeasons
+ * @returns {Array<{ tmdbSeasonId: number|null, season_number: number, name: string, air_date: string, episode_count: number, poster_path: string|null }>}
+ */
+export const adaptTvSeasons = (rawSeasons) => {
+    if (!Array.isArray(rawSeasons)) return [];
+    return rawSeasons
+        .filter(s => s && Number.isInteger(Number(s.season_number)) && Number(s.season_number) > 0)
+        .map(s => ({
+            tmdbSeasonId: s.id !== undefined && s.id !== null ? Number(s.id) : null,
+            season_number: Number(s.season_number),
+            name: s.name || `Season ${s.season_number}`,
+            air_date: s.air_date || '',
+            episode_count: s.episode_count !== undefined && s.episode_count !== null ? Number(s.episode_count) : 0,
+            poster_path: s.poster_path || null
+        }))
+        .sort((a, b) => a.season_number - b.season_number);
+};
+
+/**
  * Adapts a raw TMDB `/tv/{series_id}?append_to_response=external_ids` payload into an app TV show record.
  * @param {Object} tvData
  * @returns {Object|null}
@@ -74,6 +95,7 @@ export const adaptMovieDetails = (movieData) => {
 export const adaptTvDetails = (tvData) => {
     if (!tvData) return null;
     const genres = Array.isArray(tvData.genres) ? tvData.genres.map(genre => genre.name) : [];
+    const seasons = adaptTvSeasons(tvData.seasons);
 
     return {
         id: tvData.id,
@@ -85,10 +107,11 @@ export const adaptTvDetails = (tvData) => {
         genres,
         number_of_seasons: tvData.number_of_seasons !== undefined && tvData.number_of_seasons !== null
             ? Number(tvData.number_of_seasons)
-            : null,
+            : (seasons.length > 0 ? seasons.length : null),
         number_of_episodes: tvData.number_of_episodes !== undefined && tvData.number_of_episodes !== null
             ? Number(tvData.number_of_episodes)
             : null,
-        imdb_id: tvData.external_ids?.imdb_id || tvData.imdb_id || ''
+        imdb_id: tvData.external_ids?.imdb_id || tvData.imdb_id || '',
+        seasons
     };
 };

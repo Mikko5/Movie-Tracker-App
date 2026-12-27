@@ -448,7 +448,7 @@ describe('ModalView', () => {
             });
 
             expect(infoTitle.textContent).toBe('Breaking Bad');
-            expect(infoTvStatus.textContent).toBe('Watched');
+            expect(infoTvStatus.textContent).toContain('Watched');
             expect(infoFirstAirDate.textContent).toBe('20-01-2008');
             expect(infoSeasons.textContent).toBe('5');
             expect(infoEpisodes.textContent).toBe('62');

@@ -180,12 +180,13 @@ const resolvePosterUrl = (poster) => {
 /**
  * Builds a DocumentFragment containing media cards for slice [startIndex, endIndex).
  */
-const buildMovieCardsFragment = (items, startIndex, endIndex, starTemplateCache) => {
+const buildMovieCardsFragment = (items, startIndex, endIndex, starTemplateCache, getComposite = null) => {
     const fragment = document.createDocumentFragment();
 
     for (let i = startIndex; i < endIndex; i++) {
         const item = items[i];
         const isTv = item.media_type === 'tv';
+        const composite = isTv && typeof getComposite === 'function' ? getComposite(item) : null;
 
         const card = document.createElement('li');
         card.classList.add('movie-card');
@@ -217,11 +218,24 @@ const buildMovieCardsFragment = (items, startIndex, endIndex, starTemplateCache)
         detailsDiv.className = 'movie-card-details';
 
         if (isTv) {
+            const leftStack = document.createElement('div');
+            leftStack.className = 'tv-card-meta-stack';
+
             const statusKey = item.watchStatus || 'want_to_watch';
             const badgeSpan = document.createElement('span');
             badgeSpan.className = `status-badge status-badge--${statusKey}`;
             badgeSpan.textContent = TV_STATUS_LABELS[statusKey] || statusKey;
-            detailsDiv.appendChild(badgeSpan);
+            leftStack.appendChild(badgeSpan);
+
+            const progress = composite ? composite.getProgress() : null;
+            if (progress && progress.total > 0) {
+                const progressSpan = document.createElement('span');
+                progressSpan.className = 'tv-card-progress';
+                progressSpan.textContent = `${progress.completed}/${progress.total} Seasons`;
+                leftStack.appendChild(progressSpan);
+            }
+
+            detailsDiv.appendChild(leftStack);
         } else {
             const watchDate = item.watchDate ? formatDateDMY(item.watchDate) : 'N/A';
             const dateSpan = document.createElement('span');
@@ -230,15 +244,16 @@ const buildMovieCardsFragment = (items, startIndex, endIndex, starTemplateCache)
             detailsDiv.appendChild(dateSpan);
         }
 
+        const effectiveRating = isTv && composite ? composite.getRating() : (item.userRating || 0);
         const ratingDiv = document.createElement('div');
         ratingDiv.className = 'rating-stars-card';
-        if (item.userRating && item.userRating > 0) {
-            let cachedStars = starTemplateCache.get(item.userRating);
+        if (effectiveRating > 0) {
+            let cachedStars = starTemplateCache.get(effectiveRating);
             if (!cachedStars) {
                 const tpl = document.createElement('div');
-                tpl.innerHTML = renderStarsHtml(item.userRating, true);
+                tpl.innerHTML = renderStarsHtml(effectiveRating, true);
                 cachedStars = tpl;
-                starTemplateCache.set(item.userRating, cachedStars);
+                starTemplateCache.set(effectiveRating, cachedStars);
             }
             ratingDiv.append(...Array.from(cachedStars.childNodes, n => n.cloneNode(true)));
         } else {
@@ -284,7 +299,8 @@ const cleanupListObserver = () => {
 export const renderMovies = (movies, options = {}) => {
     const {
         preserveScroll = false,
-        emptyMessage = 'No movies match the current filter/sort options.'
+        emptyMessage = 'No movies match the current filter/sort options.',
+        getComposite = null
     } = options;
     const prevScrollY = (preserveScroll && typeof window !== 'undefined')
         ? (window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0)
@@ -317,7 +333,7 @@ export const renderMovies = (movies, options = {}) => {
         ? Math.min(movies.length, Math.max(INITIAL_RENDER_COUNT, prevRenderedCount))
         : movies.length;
 
-    const fragment = buildMovieCardsFragment(movies, 0, initialCount, starTemplateCache);
+    const fragment = buildMovieCardsFragment(movies, 0, initialCount, starTemplateCache, getComposite);
     renderedCount = initialCount;
 
     if (movieList.replaceChildren) {
@@ -342,7 +358,7 @@ export const renderMovies = (movies, options = {}) => {
                 return;
             }
             const nextEnd = Math.min(renderedCount + CHUNK_RENDER_SIZE, activeMoviesList.length);
-            const nextFragment = buildMovieCardsFragment(activeMoviesList, renderedCount, nextEnd, starTemplateCache);
+            const nextFragment = buildMovieCardsFragment(activeMoviesList, renderedCount, nextEnd, starTemplateCache, getComposite);
             renderedCount = nextEnd;
             if (listSentinel && listSentinel.parentNode === movieList) {
                 movieList.insertBefore(nextFragment, listSentinel);
@@ -414,7 +430,7 @@ export const renderSearchResults = (results, searchValue = '') => {
         if (item.existingEntryId) {
             actionBtn.className = 'edit-existing-btn';
             actionBtn.dataset.existingEntryId = String(item.existingEntryId);
-            actionBtn.textContent = 'Edit';
+            actionBtn.textContent = 'Open';
         } else {
             actionBtn.className = 'add-btn';
             actionBtn.textContent = 'Add';

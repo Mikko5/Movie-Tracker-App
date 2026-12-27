@@ -5,6 +5,7 @@
 import * as UIHelpers from './view/UIHelpers.js';
 import * as MovieListView from './view/MovieListView.js';
 import * as ModalView from './view/ModalView.js';
+import * as SeasonListView from './view/SeasonListView.js';
 import * as PosterGridView from './view/PosterGridView.js';
 import * as AppController from './controller/AppController.js';
 import * as SearchController from './controller/SearchController.js';
@@ -71,6 +72,7 @@ const getDOMElements = () => {
         commentInput: document.getElementById('comment-input'),
         formatInput: document.getElementById('format-input'),
         customPosterInput: document.getElementById('custom-poster-input'),
+        tvPosterSelectedHint: document.getElementById('tv-poster-selected-hint'),
         showPostersBtn: document.getElementById('show-poster-btn'),
 
         // Info modal
@@ -87,12 +89,21 @@ const getDOMElements = () => {
         infocomment: document.getElementById('info-comment'),
         infocommentP: document.getElementById('info-comment-p'),
         infoTvStatus: document.getElementById('info-tv-status'),
+        infoStatusMenu: document.getElementById('info-status-menu'),
         infoFirstAirDate: document.getElementById('info-first-air-date'),
         infoSeasons: document.getElementById('info-seasons'),
         infoEpisodes: document.getElementById('info-episodes'),
         infoTvRating: document.getElementById('info-tv-rating'),
         infoTvRatingP: document.getElementById('info-tv-rating-p'),
+        infoRatingMenu: document.getElementById('info-rating-menu'),
+        tvSeasonsSection: document.getElementById('tv-seasons-section'),
+        tvSeasonsProgressText: document.getElementById('tv-seasons-progress-text'),
+        tvSeasonsProgressFill: document.getElementById('tv-seasons-progress-fill'),
+        tvSeasonsList: document.getElementById('tv-seasons-list'),
+        refreshSeasonsBtn: document.getElementById('refresh-seasons-btn'),
         editBtn: document.getElementById('edit-btn'),
+        infoChangePosterBtn: document.getElementById('info-change-poster-btn'),
+        infoResetPosterBtn: document.getElementById('info-reset-poster-btn'),
         deleteBtn: document.getElementById('delete-btn'),
         imdbBtn: document.getElementById('imdb-btn'),
         letterboxdBtn: document.getElementById('letterboxd-btn'),
@@ -171,6 +182,7 @@ const initApp = async () => {
     UIHelpers.initUIHelpers(elements);
     MovieListView.initMovieListView(elements);
     ModalView.initModalView(elements);
+    SeasonListView.initSeasonListView(elements);
     PosterGridView.initPosterGridView(elements, () => ModalManager.pop());
     AppController.initAppController(elements);
     SearchController.initSearchController(elements);

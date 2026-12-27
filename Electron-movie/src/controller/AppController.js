@@ -10,6 +10,7 @@ import * as PosterGridView from '../view/PosterGridView.js';
 import { initCustomRatingDropdown } from '../view/UIHelpers.js';
 import { movieController } from './MovieController.js';
 import { tvShowController } from './TvShowController.js';
+import * as SeasonController from './SeasonController.js';
 import * as SettingsController from './SettingsController.js';
 import * as SearchController from './SearchController.js';
 import * as FilterController from './FilterController.js';
@@ -108,7 +109,12 @@ const registerModals = () => {
     });
 
     ModalManager.register('info', {
-        open: (item) => ModalView.openInfoModal(item),
+        open: (item) => {
+            const composite = item && item.media_type === 'tv'
+                ? tvShowController.model.getComposite(item)
+                : null;
+            ModalView.openInfoModal(item, composite);
+        },
         close: () => ModalView.closeInfoModal(),
         isVisible: () => ModalView.isInfoModalVisible()
     });
@@ -146,10 +152,25 @@ export const initAppController = (elements) => {
         isActive: () => activeTab === 'tv'
     });
 
+    SeasonController.initSeasonController(elementsRef, {
+        getModel: () => tvShowController.model,
+        onShowUpdated: (updatedShow) => {
+            if (updatedShow && ModalView.isInfoModalVisible()) {
+                ModalView.openInfoModal(updatedShow, tvShowController.model.getComposite(updatedShow));
+            }
+            tvShowController.refreshFiltersAndView({ preserveScroll: true });
+        }
+    });
+
     SettingsController.initSettingsController(elementsRef, () => loadApp());
 };
 
 const handleWindowClick = (event) => {
+    // Close inline TV Info popovers when clicking outside them
+    if (event.target && typeof event.target.closest === 'function' && !event.target.closest('.info-popover-anchor')) {
+        ModalView.closeInfoPopovers();
+    }
+
     if (event.target && event.target.classList && event.target.classList.contains('modal')) {
         const backupModal = elementsRef.backupModal;
         const syncConfirmModal = elementsRef.syncConfirmModal;
@@ -203,6 +224,64 @@ export const setupEventListeners = () => {
     if (elementsRef.editBtn) {
         elementsRef.editBtn.addEventListener('click', () => getActiveController().onEditClick());
     }
+    if (elementsRef.infoChangePosterBtn) {
+        elementsRef.infoChangePosterBtn.addEventListener('click', () => {
+            tvShowController.fetchCurrentShowPoster(elementsRef.infoChangePosterBtn);
+        });
+    }
+    if (elementsRef.infoResetPosterBtn) {
+        elementsRef.infoResetPosterBtn.addEventListener('click', () => {
+            tvShowController.resetCurrentShowPoster();
+        });
+    }
+    if (elementsRef.infoTvStatus) {
+        const toggleStatus = (event) => {
+            event.stopPropagation();
+            const show = tvShowController.model.findByEntryId(tvShowController.model.getCurrentEntryId());
+            if (show) {
+                ModalView.toggleInfoStatusMenu(show.watchStatus);
+            }
+        };
+        elementsRef.infoTvStatus.addEventListener('click', toggleStatus);
+        elementsRef.infoTvStatus.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                toggleStatus(event);
+            }
+        });
+    }
+    if (elementsRef.infoStatusMenu) {
+        elementsRef.infoStatusMenu.addEventListener('click', async (event) => {
+            const option = event.target.closest('[data-tv-status]');
+            if (!option) return;
+            event.stopPropagation();
+            await tvShowController.updateCurrentShowStatus(option.dataset.tvStatus);
+        });
+    }
+    if (elementsRef.infoTvRating) {
+        const toggleRating = (event) => {
+            event.stopPropagation();
+            const show = tvShowController.model.findByEntryId(tvShowController.model.getCurrentEntryId());
+            if (show) {
+                ModalView.toggleInfoRatingMenu(show.userRating || 0);
+            }
+        };
+        elementsRef.infoTvRating.addEventListener('click', toggleRating);
+        elementsRef.infoTvRating.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                toggleRating(event);
+            }
+        });
+    }
+    if (elementsRef.infoRatingMenu) {
+        elementsRef.infoRatingMenu.addEventListener('click', async (event) => {
+            const option = event.target.closest('[data-tv-rating]');
+            if (!option) return;
+            event.stopPropagation();
+            await tvShowController.updateCurrentShowRating(parseFloat(option.dataset.tvRating));
+        });
+    }
     if (elementsRef.deleteBtn) {
         elementsRef.deleteBtn.addEventListener('click', () => getActiveController().onDeleteClick());
     }
@@ -251,18 +330,20 @@ export const setupEventListeners = () => {
     }
 
     // Subsystem listeners
+    SeasonController.setupEventListeners();
     SettingsController.setupEventListeners();
     SearchController.setupSearchListeners(getActiveController);
     FilterController.setupFilterListeners(getActiveController, () => getActiveController().refreshView());
 };
 
 /**
- * Loads all media (movies & TV shows), API key, and app settings in parallel,
+ * Loads all media (movies & TV shows), tracked TV seasons, API key, and app settings in parallel,
  * paints the active tab immediately, and defers non-critical UI hydration.
  */
 export const loadApp = async () => {
-    const [allMedia, apiKey, appSettings] = await Promise.all([
+    const [allMedia, allSeasons, apiKey, appSettings] = await Promise.all([
         window.electronAPI.invoke('db:get-all').catch(() => window.electronAPI.invoke('read-json').catch(() => [])),
+        window.electronAPI.invoke('db:get-all-seasons').catch(() => ({})),
         window.electronAPI.invoke('get-api-key').catch(() => null),
         window.electronAPI.invoke('get-app-settings').catch(() => ({}))
     ]);
@@ -284,6 +365,8 @@ export const loadApp = async () => {
         tvShowController.model.setItems([]);
         if (allMedia && allMedia.error) console.error('Error loading media:', allMedia.error);
     }
+
+    tvShowController.model.setAllSeasons(allSeasons || {});
 
     movieController.model.resetSortAndFilters();
     tvShowController.model.resetSortAndFilters();

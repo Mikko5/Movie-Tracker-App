@@ -52,6 +52,12 @@ jest.mock('../../src/controller/SettingsController.js', () => ({
     hydrateSettingsUI: jest.fn().mockResolvedValue(undefined)
 }));
 
+jest.mock('../../src/controller/SeasonController.js', () => ({
+    initSeasonController: jest.fn(),
+    setupEventListeners: jest.fn(),
+    openForShow: jest.fn()
+}));
+
 jest.mock('../../src/controller/SearchController.js', () => ({
     setupSearchListeners: jest.fn(),
     syncPlaceholder: jest.fn(),

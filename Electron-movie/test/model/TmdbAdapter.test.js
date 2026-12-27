@@ -6,7 +6,8 @@ import {
     adaptMovieSearchResult,
     adaptTvSearchResult,
     adaptMovieDetails,
-    adaptTvDetails
+    adaptTvDetails,
+    adaptTvSeasons
 } from '../../src/model/TmdbAdapter.js';
 
 describe('TmdbAdapter', () => {
@@ -112,7 +113,11 @@ describe('TmdbAdapter', () => {
                 number_of_episodes: 62,
                 external_ids: {
                     imdb_id: 'tt0903747'
-                }
+                },
+                seasons: [
+                    { id: 10, season_number: 0, name: 'Specials', episode_count: 5 },
+                    { id: 11, season_number: 1, name: 'Season 1', air_date: '2008-01-20', episode_count: 7, poster_path: '/s1.jpg' }
+                ]
             });
 
             expect(adapted).toMatchObject({
@@ -124,9 +129,21 @@ describe('TmdbAdapter', () => {
                 genres: ['Drama', 'Crime'],
                 number_of_seasons: 5,
                 number_of_episodes: 62,
-                imdb_id: 'tt0903747'
+                imdb_id: 'tt0903747',
+                seasons: [
+                    { tmdbSeasonId: 11, season_number: 1, name: 'Season 1', air_date: '2008-01-20', episode_count: 7, poster_path: '/s1.jpg' }
+                ]
             });
             expect(adapted.entryId).toBeTruthy();
+        });
+
+        test('adaptTvSeasons excludes Season 0 and sorts ascending', () => {
+            const adapted = adaptTvSeasons([
+                { id: 3, season_number: 2, name: 'Season 2', episode_count: 10 },
+                { id: 1, season_number: 0, name: 'Specials', episode_count: 6 },
+                { id: 2, season_number: 1, name: 'Season 1', episode_count: 10 }
+            ]);
+            expect(adapted.map(s => s.season_number)).toEqual([1, 2]);
         });
 
         test('handles missing external_ids and null counts cleanly', () => {

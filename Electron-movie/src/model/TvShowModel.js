@@ -1,8 +1,10 @@
 /**
- * TvShowModel - Handles TV show state, status/genre/year filtering, and sorting.
+ * TvShowModel - Handles TV show state, season tracking cache, Composite rollups,
+ * status/genre/year filtering, and sorting.
  */
 
 import { MediaModel } from './MediaModel.js';
+import { TvShowComposite } from './MediaComposite.js';
 
 export const TV_STATUS_OPTIONS = [
     { value: 'watching', label: 'Watching' },
@@ -18,6 +20,20 @@ export const TV_STATUS_LABELS = {
 
 export const VALID_TV_STATUSES = new Set(Object.keys(TV_STATUS_LABELS));
 
+export const SEASON_STATUS_OPTIONS = [
+    { value: 'not_watched', label: 'Not Watched' },
+    { value: 'watching', label: 'Watching' },
+    { value: 'watched', label: 'Watched' }
+];
+
+export const SEASON_STATUS_LABELS = {
+    not_watched: 'Not Watched',
+    watching: 'Watching',
+    watched: 'Watched'
+};
+
+export const VALID_SEASON_STATUSES = new Set(Object.keys(SEASON_STATUS_LABELS));
+
 export class TvShowModel extends MediaModel {
     constructor() {
         super('tv', 'added-desc', {
@@ -25,7 +41,122 @@ export class TvShowModel extends MediaModel {
             genre: 'all',
             year: 'all'
         });
+        this.seasonsByShow = new Map();
     }
+
+    // --- Seasons In-Memory State ---
+
+    setAllSeasons(groupedSeasons) {
+        this.seasonsByShow.clear();
+        if (!groupedSeasons || typeof groupedSeasons !== 'object') return;
+        for (const [parentEntryId, seasons] of Object.entries(groupedSeasons)) {
+            this.setSeasonsForShow(parentEntryId, seasons);
+        }
+    }
+
+    getSeasonsForShow(parentEntryId) {
+        return this.seasonsByShow.get(parentEntryId) || [];
+    }
+
+    setSeasonsForShow(parentEntryId, seasons) {
+        if (!parentEntryId) return;
+        const normalized = (Array.isArray(seasons) ? seasons : [])
+            .filter(s => s && Number(s.season_number) > 0)
+            .sort((a, b) => Number(a.season_number) - Number(b.season_number));
+        this.seasonsByShow.set(parentEntryId, normalized);
+    }
+
+    updateSeasonInMemory(parentEntryId, updatedSeason) {
+        if (!parentEntryId || !updatedSeason) return false;
+        const list = this.getSeasonsForShow(parentEntryId);
+        const index = list.findIndex(s => s.seasonEntryId === updatedSeason.seasonEntryId);
+        if (index > -1) {
+            const next = [...list];
+            next[index] = updatedSeason;
+            this.seasonsByShow.set(parentEntryId, next);
+            return true;
+        }
+        return false;
+    }
+
+    deleteSeasonsForShow(parentEntryId) {
+        this.seasonsByShow.delete(parentEntryId);
+    }
+
+    deleteItem(entryId) {
+        const deleted = super.deleteItem(entryId);
+        if (deleted) {
+            this.deleteSeasonsForShow(entryId);
+        }
+        return deleted;
+    }
+
+    /**
+     * Builds a Composite node for a TV show and its regular seasons.
+     * @param {string|Object} showOrEntryId
+     * @returns {TvShowComposite}
+     */
+    getComposite(showOrEntryId) {
+        const show = typeof showOrEntryId === 'string'
+            ? this.findByEntryId(showOrEntryId)
+            : showOrEntryId;
+        const seasons = show ? this.getSeasonsForShow(show.entryId) : [];
+        return new TvShowComposite(show, seasons);
+    }
+
+    // --- Granular Season SQLite IPC ---
+
+    async loadSeasonsFromDb(parentEntryId) {
+        try {
+            const result = await window.electronAPI.invoke('db:get-seasons', parentEntryId);
+            if (Array.isArray(result)) {
+                this.setSeasonsForShow(parentEntryId, result);
+                return result;
+            }
+        } catch (err) {
+            console.error('Error loading TV seasons:', err);
+        }
+        return this.getSeasonsForShow(parentEntryId);
+    }
+
+    async persistSyncSeasons(parentEntryId, tmdbSeasons, showMessage) {
+        try {
+            const result = await window.electronAPI.invoke('db:sync-seasons', parentEntryId, tmdbSeasons);
+            if (result && result.error) {
+                if (showMessage) showMessage('Failed to sync TV seasons.', 'error');
+                console.error('Error syncing TV seasons:', result.error);
+                return null;
+            }
+            if (Array.isArray(result)) {
+                this.setSeasonsForShow(parentEntryId, result);
+                return result;
+            }
+            return [];
+        } catch (err) {
+            if (showMessage) showMessage('Failed to sync TV seasons.', 'error');
+            console.error('Error syncing TV seasons:', err);
+            return null;
+        }
+    }
+
+    async persistUpdateSeason(parentEntryId, seasonEntryId, updates, showMessage) {
+        try {
+            const result = await window.electronAPI.invoke('db:update-season', seasonEntryId, updates);
+            if (!result || result.error) {
+                if (showMessage) showMessage('Failed to save season update.', 'error');
+                console.error('Error updating TV season:', result && result.error);
+                return null;
+            }
+            this.updateSeasonInMemory(parentEntryId, result);
+            return result;
+        } catch (err) {
+            if (showMessage) showMessage('Failed to save season update.', 'error');
+            console.error('Error updating TV season:', err);
+            return null;
+        }
+    }
+
+    // --- Filtering & Sorting ---
 
     matchesFilters(show) {
         const { status, genre, year } = this.filters;
@@ -35,6 +166,16 @@ export class TvShowModel extends MediaModel {
         const matchesYear = year === 'all' || firstAirYear === year;
 
         return matchesStatus && matchesGenre && matchesYear;
+    }
+
+    compareItems(a, b, sortKey) {
+        if (sortKey === 'rating-desc') {
+            return this.getComposite(b).getRating() - this.getComposite(a).getRating();
+        }
+        if (sortKey === 'rating-asc') {
+            return this.getComposite(a).getRating() - this.getComposite(b).getRating();
+        }
+        return super.compareItems(a, b, sortKey);
     }
 
     /**

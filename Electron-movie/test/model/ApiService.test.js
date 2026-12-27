@@ -453,5 +453,26 @@ describe('ApiService', () => {
             );
             spyWarn.mockRestore();
         });
+
+        test('getSeasonPosters fetches season images and falls back to main TV show posters when none exist', async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: () => Promise.resolve({ posters: [{ file_path: '/season1-p1.jpg' }] })
+            });
+            const seasonPosters = await ApiService.getSeasonPosters(60059, 1, mockShowMessage);
+            expect(seasonPosters).toEqual(['/season1-p1.jpg']);
+            expect(global.fetch).toHaveBeenCalledWith(
+                expect.stringContaining('/tv/60059/season/1/images'),
+                expect.any(Object)
+            );
+
+            // Empty season posters -> automatic fallback to /tv/{id}/images
+            global.fetch
+                .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ posters: [] }) })
+                .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ posters: [{ file_path: '/show-fallback.jpg' }] }) });
+
+            const fallbackPosters = await ApiService.getSeasonPosters(60059, 2, mockShowMessage);
+            expect(fallbackPosters).toEqual(['/show-fallback.jpg']);
+        });
     });
 });

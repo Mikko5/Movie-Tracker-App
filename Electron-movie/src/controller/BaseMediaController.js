@@ -226,6 +226,14 @@ export class BaseMediaController {
     }
 
     /**
+     * Optional post-save hook overridden by subclasses (e.g. persisting TMDB seasons on new TV show add).
+     * @param {Object} _savedItem
+     * @param {Object} _baseItem
+     * @param {boolean} _isEditing
+     */
+    async afterSave(_savedItem, _baseItem, _isEditing) {}
+
+    /**
      * Template Method: Validates, builds an immutable item, persists granularly, and updates UI.
      * @param {Event} event
      */
@@ -254,6 +262,8 @@ export class BaseMediaController {
             await this.model.persistAdd(itemToSave, showMessage);
             showMessage(`${itemToSave.title} added successfully!`, 'success');
         }
+
+        await this.afterSave(itemToSave, baseItem, isEditing);
 
         this.refreshFiltersAndView({ preserveScroll: isEditing });
         ModalManager.pop();

@@ -339,7 +339,7 @@ describe('MovieListView', () => {
             const editBtn = searchResultsContainer.querySelector('.edit-existing-btn');
             const addBtn = searchResultsContainer.querySelector('.add-btn');
             expect(editBtn).not.toBeNull();
-            expect(editBtn.textContent).toBe('Edit');
+            expect(editBtn.textContent).toBe('Open');
             expect(editBtn.dataset.existingEntryId).toBe('tv-1');
             expect(addBtn).not.toBeNull();
             expect(addBtn.textContent).toBe('Add');

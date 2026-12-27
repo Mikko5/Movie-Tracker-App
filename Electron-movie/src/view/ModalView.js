@@ -15,6 +15,7 @@ let rewatchCheckbox = null;
 let commentInput = null;
 let formatInput = null;
 let customPosterInput = null;
+let tvPosterSelectedHint = null;
 let detailsModalMessageBox = null;
 
 let infoModal = null;
@@ -29,11 +30,16 @@ let infoFormatP = null;
 let infocomment = null;
 let infocommentP = null;
 let infoTvStatus = null;
+let infoStatusMenu = null;
 let infoFirstAirDate = null;
 let infoSeasons = null;
 let infoEpisodes = null;
 let infoTvRating = null;
 let infoTvRatingP = null;
+let infoRatingMenu = null;
+let editBtn = null;
+let infoChangePosterBtn = null;
+let infoResetPosterBtn = null;
 let imdbBtn = null;
 let letterboxdBtn = null;
 let letterboxdReviewBtn = null;
@@ -58,6 +64,7 @@ export const initModalView = (elements) => {
     commentInput = elements.commentInput;
     formatInput = elements.formatInput;
     customPosterInput = elements.customPosterInput;
+    tvPosterSelectedHint = elements.tvPosterSelectedHint || null;
     detailsModalMessageBox = elements.detailsModalMessageBox;
 
     infoModal = elements.infoModal;
@@ -72,11 +79,16 @@ export const initModalView = (elements) => {
     infocomment = elements.infocomment;
     infocommentP = elements.infocommentP;
     infoTvStatus = elements.infoTvStatus || null;
+    infoStatusMenu = elements.infoStatusMenu || null;
     infoFirstAirDate = elements.infoFirstAirDate || null;
     infoSeasons = elements.infoSeasons || null;
     infoEpisodes = elements.infoEpisodes || null;
     infoTvRating = elements.infoTvRating || null;
     infoTvRatingP = elements.infoTvRatingP || null;
+    infoRatingMenu = elements.infoRatingMenu || null;
+    editBtn = elements.editBtn || null;
+    infoChangePosterBtn = elements.infoChangePosterBtn || null;
+    infoResetPosterBtn = elements.infoResetPosterBtn || null;
     imdbBtn = elements.imdbBtn;
     letterboxdBtn = elements.letterboxdBtn;
     letterboxdReviewBtn = elements.letterboxdReviewBtn;
@@ -159,10 +171,73 @@ export const openDetailsModal = (item, entryId, itemsList) => {
             if (formatInput) formatInput.value = '';
         }
         if (customPosterInput) customPosterInput.value = '';
+        if (tvPosterSelectedHint) {
+            tvPosterSelectedHint.textContent = '';
+            tvPosterSelectedHint.style.display = 'none';
+        }
     }
 
     detailsModal.style.display = 'block';
     return item;
+};
+
+/**
+ * Closes any open inline popovers inside the Info modal (Status or Rating menu).
+ */
+export const closeInfoPopovers = () => {
+    if (infoStatusMenu) infoStatusMenu.style.display = 'none';
+    if (infoRatingMenu) infoRatingMenu.style.display = 'none';
+};
+
+/**
+ * Toggles the inline Status selector popover inside the TV Info modal.
+ * @param {string} currentStatus
+ */
+export const toggleInfoStatusMenu = (currentStatus) => {
+    if (!infoStatusMenu) return;
+    const willOpen = infoStatusMenu.style.display === 'none' || !infoStatusMenu.style.display;
+    closeInfoPopovers();
+    if (!willOpen) return;
+
+    const options = infoStatusMenu.querySelectorAll('.info-popover-option');
+    options.forEach((opt) => {
+        opt.classList.toggle('active', opt.dataset.tvStatus === currentStatus);
+    });
+    infoStatusMenu.style.display = 'flex';
+};
+
+/**
+ * Toggles the inline Rating selector popover inside the TV Info modal.
+ * @param {number} manualRating - Current manual rating on the show (0 means use season average)
+ */
+export const toggleInfoRatingMenu = (manualRating = 0) => {
+    if (!infoRatingMenu) return;
+    const willOpen = infoRatingMenu.style.display === 'none' || !infoRatingMenu.style.display;
+    closeInfoPopovers();
+    if (!willOpen) return;
+
+    infoRatingMenu.innerHTML = '';
+
+    // Clear / Revert to Season Average option
+    const autoBtn = document.createElement('button');
+    autoBtn.type = 'button';
+    autoBtn.className = `info-popover-option${!manualRating ? ' active' : ''}`;
+    autoBtn.dataset.tvRating = '0';
+    autoBtn.setAttribute('role', 'menuitem');
+    autoBtn.textContent = 'Use Season Avg (Clear)';
+    infoRatingMenu.appendChild(autoBtn);
+
+    for (let r = 0.5; r <= 5; r += 0.5) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `info-popover-option info-rating-option${Number(manualRating) === r ? ' active' : ''}`;
+        btn.dataset.tvRating = String(r);
+        btn.setAttribute('role', 'menuitem');
+        btn.innerHTML = `<span class="rating-stars-card">${renderStarsHtml(r, true)}</span> <span>(${r.toFixed(1)})</span>`;
+        infoRatingMenu.appendChild(btn);
+    }
+
+    infoRatingMenu.style.display = 'flex';
 };
 
 /**
@@ -177,10 +252,19 @@ export const closeDetailsModal = () => {
 /**
  * Opens the modal to view movie or TV show details.
  * @param {Object} item The movie or TV show object to display.
+ * @param {import('../model/MediaComposite.js').TvShowComposite|null} [composite=null]
  */
-export const openInfoModal = (item) => {
+export const openInfoModal = (item, composite = null) => {
     const isTv = Boolean(item && item.media_type === 'tv');
+    closeInfoPopovers();
     applyMediaScope(infoModal, isTv);
+
+    const modalContent = infoModal && typeof infoModal.querySelector === 'function'
+        ? infoModal.querySelector('.modal-content')
+        : null;
+    if (modalContent) {
+        modalContent.classList.toggle('info-modal-tv', isTv);
+    }
 
     infoTitle.textContent = item.title;
     infoGenres.textContent = item.genres && item.genres.length > 0 ? item.genres.join(', ') : 'N/A';
@@ -190,31 +274,54 @@ export const openInfoModal = (item) => {
             const statusKey = item.watchStatus || 'want_to_watch';
             infoTvStatus.textContent = '';
             const badge = document.createElement('span');
-            badge.className = `status-badge status-badge--${statusKey}`;
-            badge.textContent = TV_STATUS_LABELS[statusKey] || 'N/A';
+            badge.className = `status-badge status-badge--${statusKey} info-clickable-badge`;
+            badge.textContent = `${TV_STATUS_LABELS[statusKey] || 'N/A'} ▾`;
             infoTvStatus.appendChild(badge);
         }
         if (infoFirstAirDate) {
             infoFirstAirDate.textContent = item.first_air_date ? formatDateDMY(item.first_air_date) : 'N/A';
         }
         if (infoSeasons) {
-            infoSeasons.textContent = item.number_of_seasons !== null && item.number_of_seasons !== undefined
-                ? String(item.number_of_seasons)
-                : 'N/A';
+            const progress = composite ? composite.getProgress() : null;
+            if (progress && progress.total > 0) {
+                infoSeasons.textContent = `${progress.completed}/${progress.total}`;
+            } else {
+                infoSeasons.textContent = item.number_of_seasons !== null && item.number_of_seasons !== undefined
+                    ? String(item.number_of_seasons)
+                    : 'N/A';
+            }
         }
         if (infoEpisodes) {
-            infoEpisodes.textContent = item.number_of_episodes !== null && item.number_of_episodes !== undefined
-                ? String(item.number_of_episodes)
+            const epCount = composite && composite.getEpisodeCount() > 0
+                ? composite.getEpisodeCount()
+                : item.number_of_episodes;
+            infoEpisodes.textContent = epCount !== null && epCount !== undefined && epCount !== 0
+                ? String(epCount)
                 : 'N/A';
         }
         if (infoTvRating && infoTvRatingP) {
-            if (item.userRating && item.userRating > 0) {
-                infoTvRating.innerHTML = `<div class="rating-stars-card">${renderStarsHtml(item.userRating, true)}</div> <span class="info-rating-number">(${item.userRating})</span>`;
-                infoTvRatingP.style.display = '';
+            const ratingInfo = composite
+                ? composite.getEffectiveRatingInfo()
+                : {
+                    starsValue: item.userRating || 0,
+                    exactValue: item.userRating || 0,
+                    isDerivedFromSeasons: false
+                };
+
+            infoTvRatingP.style.display = '';
+            if (ratingInfo.starsValue > 0) {
+                const suffix = ratingInfo.isDerivedFromSeasons ? `(${ratingInfo.exactValue} avg) ▾` : `(${ratingInfo.exactValue}) ▾`;
+                infoTvRating.innerHTML = `<span class="info-clickable-rating"><div class="rating-stars-card">${renderStarsHtml(ratingInfo.starsValue, true)}</div> <span class="info-rating-number">${suffix}</span></span>`;
             } else {
-                infoTvRating.innerHTML = '';
-                infoTvRatingP.style.display = 'none';
+                infoTvRating.innerHTML = '<span class="info-clickable-rating info-rating-placeholder">Set rating ▾</span>';
             }
+        }
+
+        // Hide Edit button for TV shows; show Fetch Poster (+ Reset Poster if customized)
+        if (editBtn) editBtn.style.display = 'none';
+        if (infoChangePosterBtn) infoChangePosterBtn.style.display = 'inline-block';
+        if (infoResetPosterBtn) {
+            infoResetPosterBtn.style.display = item.customPoster ? 'inline-block' : 'none';
         }
 
         // IMDb link only for TV shows (hidden if TMDB has no imdb_id for this show)
@@ -240,6 +347,10 @@ export const openInfoModal = (item) => {
         if (infoFormatP) infoFormatP.style.display = 'none';
         if (infocommentP) infocommentP.style.display = 'none';
     } else {
+        if (editBtn) editBtn.style.display = '';
+        if (infoChangePosterBtn) infoChangePosterBtn.style.display = 'none';
+        if (infoResetPosterBtn) infoResetPosterBtn.style.display = 'none';
+
         infoDirector.textContent = item.director || 'N/A';
         infoRuntime.textContent = item.runtime ? `${item.runtime} min` : 'N/A';
         infoDate.textContent = item.watchDate || 'N/A';
@@ -292,6 +403,7 @@ export const openInfoModal = (item) => {
  * Closes the media info modal.
  */
 export const closeInfoModal = () => {
+    closeInfoPopovers();
     if (infoModal) {
         infoModal.style.display = 'none';
     }
@@ -401,6 +513,15 @@ export const getDetailsFormData = () => {
 export const setCustomPosterInput = (value) => {
     if (customPosterInput) {
         customPosterInput.value = value;
+    }
+    if (tvPosterSelectedHint) {
+        if (value) {
+            tvPosterSelectedHint.textContent = 'Custom poster selected ✓';
+            tvPosterSelectedHint.style.display = 'inline';
+        } else {
+            tvPosterSelectedHint.textContent = '';
+            tvPosterSelectedHint.style.display = 'none';
+        }
     }
 };
 

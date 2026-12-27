@@ -155,6 +155,8 @@ export default {
             /^\/movie\/[0-9]{1,10}\/(credits|images|videos)$/.test(normalizedPath) ||
             /^\/tv\/[0-9]{1,10}$/.test(normalizedPath) ||
             /^\/tv\/[0-9]{1,10}\/(credits|images|videos|external_ids)$/.test(normalizedPath) ||
+            /^\/tv\/[0-9]{1,10}\/season\/[0-9]{1,4}$/.test(normalizedPath) ||
+            /^\/tv\/[0-9]{1,10}\/season\/[0-9]{1,4}\/images$/.test(normalizedPath) ||
             /^\/trending\/movie\/(day|week)$/.test(normalizedPath) ||
             /^\/movie\/(popular|top_rated|now_playing|upcoming)$/.test(normalizedPath);
 

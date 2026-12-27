@@ -1,11 +1,16 @@
 /**
  * TvShowController - TV show-specific subclass of BaseMediaController.
+ * Integrates Composite progress/rating rendering on cards and SeasonController on Show open.
  */
 
 import { BaseMediaController } from './BaseMediaController.js';
 import { tvShowModel, VALID_TV_STATUSES } from '../model/TvShowModel.js';
 import * as ApiService from '../model/ApiService.js';
 import { adaptTvSearchResult } from '../model/TmdbAdapter.js';
+import * as MovieListView from '../view/MovieListView.js';
+import * as ModalView from '../view/ModalView.js';
+import * as ModalManager from './ModalManager.js';
+import * as SeasonController from './SeasonController.js';
 import { showMessage } from '../view/UIHelpers.js';
 
 export class TvShowController extends BaseMediaController {
@@ -26,9 +31,8 @@ export class TvShowController extends BaseMediaController {
     }
 
     /**
-     * Enforces 1 entry per TMDB series ID in the controller layer for v1:
+     * Enforces 1 entry per TMDB series ID in the controller layer for v1/v2:
      * existing shows appear as "Edit" in search results instead of adding duplicates.
-     * Kept out of SQLite constraints so multiple TV entries can be enabled cleanly later.
      */
     findExistingEntryForSearch(tmdbId) {
         return this.model.findByTmdbId(tmdbId) || null;
@@ -42,7 +46,7 @@ export class TvShowController extends BaseMediaController {
     }
 
     buildItem(baseItem, formData) {
-        const { _availablePosters, ...cleanBase } = baseItem || {};
+        const { _availablePosters, seasons, ...cleanBase } = baseItem || {};
         const parsedRating = Number(formData.userRating);
         return {
             ...cleanBase,
@@ -51,6 +55,156 @@ export class TvShowController extends BaseMediaController {
             userRating: Number.isFinite(parsedRating) && parsedRating >= 0 ? parsedRating : 0,
             customPoster: formData.customPoster || ''
         };
+    }
+
+    /**
+     * Persists TMDB regular seasons into tv_seasons right after adding a new TV show.
+     */
+    async afterSave(savedItem, baseItem, isEditing) {
+        if (!isEditing && baseItem && Array.isArray(baseItem.seasons) && baseItem.seasons.length > 0) {
+            await this.model.persistSyncSeasons(savedItem.entryId, baseItem.seasons, showMessage);
+        }
+    }
+
+    /**
+     * Opens TV Show Info modal and loads/backfills its seasons via SeasonController.
+     */
+    onCardClick(entryId) {
+        super.onCardClick(entryId);
+        const show = this.model.findByEntryId(entryId);
+        if (show) {
+            SeasonController.openForShow(show);
+        }
+    }
+
+    /**
+     * Existing TV shows selected from Search open the Show Info modal directly
+     * (all show updates happen inline inside Info modal — no separate Edit modal).
+     */
+    openEditByEntryId(entryId) {
+        this.onCardClick(entryId);
+    }
+
+    /**
+     * Inline update of the currently open TV show's watchStatus from the Info modal status menu.
+     * @param {'watching'|'watched'|'want_to_watch'} newStatus
+     */
+    async updateCurrentShowStatus(newStatus) {
+        if (!VALID_TV_STATUSES.has(newStatus)) return;
+        const entryId = this.model.getCurrentEntryId();
+        const show = this.model.findByEntryId(entryId);
+        if (!show) return;
+
+        const updatedShow = { ...show, watchStatus: newStatus };
+        this.model.updateItem(entryId, updatedShow);
+        await this.model.persistUpdate(entryId, updatedShow, showMessage);
+
+        ModalView.closeInfoPopovers();
+        ModalView.openInfoModal(updatedShow, this.model.getComposite(updatedShow));
+        this.refreshFiltersAndView({ preserveScroll: true });
+    }
+
+    /**
+     * Inline update of the currently open TV show's manual userRating (0 reverts to season average).
+     * @param {number} newRating
+     */
+    async updateCurrentShowRating(newRating) {
+        const entryId = this.model.getCurrentEntryId();
+        const show = this.model.findByEntryId(entryId);
+        if (!show) return;
+
+        const parsed = Number(newRating);
+        const safeRating = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+        const updatedShow = { ...show, userRating: safeRating };
+        this.model.updateItem(entryId, updatedShow);
+        await this.model.persistUpdate(entryId, updatedShow, showMessage);
+
+        ModalView.closeInfoPopovers();
+        ModalView.openInfoModal(updatedShow, this.model.getComposite(updatedShow));
+        this.refreshFiltersAndView({ preserveScroll: true });
+    }
+
+    /**
+     * Opens PosterGridView from the Show Info modal to change the TV show's poster directly (no URL input).
+     * @param {HTMLButtonElement|null} [triggerBtn=null]
+     */
+    async fetchCurrentShowPoster(triggerBtn = null) {
+        const entryId = this.model.getCurrentEntryId();
+        const show = this.model.findByEntryId(entryId);
+        if (!show || !show.id) {
+            showMessage('No TV show selected or TMDB ID missing.', 'error');
+            return;
+        }
+
+        const applySelectedPoster = async (selectedPath) => {
+            const latest = this.model.findByEntryId(entryId) || show;
+            const { _availablePosters, ...cleanShow } = latest;
+            const updatedShow = { ...cleanShow, customPoster: selectedPath };
+            this.model.updateItem(entryId, updatedShow);
+            await this.model.persistUpdate(entryId, updatedShow, showMessage);
+            ModalView.openInfoModal(updatedShow, this.model.getComposite(updatedShow));
+            this.refreshView({ preserveScroll: true });
+            showMessage(`${updatedShow.title} poster updated!`, 'success');
+        };
+
+        if (show._availablePosters && show._availablePosters.length > 0) {
+            ModalManager.push('poster', {
+                posters: show._availablePosters,
+                callback: applySelectedPoster
+            });
+            return;
+        }
+
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+            triggerBtn.textContent = 'Fetching...';
+        }
+
+        try {
+            const posters = await ApiService.getAllPosters(show.id, showMessage, 'tv');
+            if (posters && posters.length > 0) {
+                show._availablePosters = posters;
+                ModalManager.push('poster', {
+                    posters,
+                    callback: applySelectedPoster
+                });
+            }
+        } finally {
+            if (triggerBtn) {
+                triggerBtn.disabled = false;
+                triggerBtn.textContent = 'Fetch Poster';
+            }
+        }
+    }
+
+    /**
+     * Resets the TV show's custom poster back to the default TMDB show poster.
+     */
+    async resetCurrentShowPoster() {
+        const entryId = this.model.getCurrentEntryId();
+        const show = this.model.findByEntryId(entryId);
+        if (!show) return;
+
+        const { _availablePosters, ...cleanShow } = show;
+        const updatedShow = { ...cleanShow, customPoster: '' };
+        this.model.updateItem(entryId, updatedShow);
+        await this.model.persistUpdate(entryId, updatedShow, showMessage);
+        ModalView.openInfoModal(updatedShow, this.model.getComposite(updatedShow));
+        this.refreshView({ preserveScroll: true });
+        showMessage(`${updatedShow.title} poster reset to default.`, 'info');
+    }
+
+    /**
+     * Renders TV cards enriched with Composite season progress & effective ratings.
+     */
+    refreshView(options = {}) {
+        if (!this.isActive()) return;
+        const items = this.model.getFilteredAndSortedItems();
+        MovieListView.renderMovies(items, {
+            ...options,
+            emptyMessage: this.getEmptyStateMessage(),
+            getComposite: (item) => this.model.getComposite(item)
+        });
     }
 
     getSearchPlaceholder() {
@@ -82,7 +236,7 @@ export class TvShowController extends BaseMediaController {
     }
 
     getDeleteConfirmCopy() {
-        return 'This will permanently remove the TV show from your list.';
+        return 'This will permanently remove the TV show and its tracked seasons from your list.';
     }
 
     getItemLabel() {

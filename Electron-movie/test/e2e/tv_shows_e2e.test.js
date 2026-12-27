@@ -159,10 +159,12 @@ async function runTests() {
         await page.click('.search-result-item .add-btn[data-tmdb-id="1396"]');
         await page.waitForSelector('#movie-details-modal', { state: 'visible' });
 
-        // Verify movie-only form inputs are hidden and TV status is visible
+        // Verify movie-only form inputs (including poster URL text box) are hidden and TV status is visible
         assert.strictEqual(await page.locator('#tv-status-input').isVisible(), true);
         assert.strictEqual(await page.locator('#watch-date-input').isVisible(), false);
         assert.strictEqual(await page.locator('#comment-input').isVisible(), false);
+        assert.strictEqual(await page.locator('#custom-poster-input').isVisible(), false);
+        assert.strictEqual(await page.locator('#show-poster-btn').isVisible(), true);
 
         await page.selectOption('#tv-status-input', 'want_to_watch');
         await page.click('#save-btn');
@@ -175,37 +177,75 @@ async function runTests() {
         assert.strictEqual(DatabaseService.getAllMedia('movie').length, 1);
         console.log('✅ TEST 3 PASS: TV show added with Want to Watch & no rating, isolated from movies in SQLite');
 
-        // 4. Search the same show again -> button reads "Edit" and opens existing entry
+        // 4. Search the same show again -> button reads "Open" and opens Show Info modal directly (no Edit button)
         await page.click('#open-search-btn');
         await page.fill('#search-input', 'Breaking');
         await page.waitForSelector('.search-result-item .edit-existing-btn', { state: 'visible' });
-        assert.strictEqual(await page.textContent('.search-result-item .edit-existing-btn'), 'Edit');
+        assert.strictEqual(await page.textContent('.search-result-item .edit-existing-btn'), 'Open');
 
         await page.click('.search-result-item .edit-existing-btn');
-        await page.waitForSelector('#movie-details-modal', { state: 'visible' });
+        await page.waitForSelector('#movie-info-modal', { state: 'visible' });
+        assert.strictEqual(await page.locator('#edit-btn').isVisible(), false);
+        assert.strictEqual(await page.locator('#info-change-poster-btn').isVisible(), true);
 
-        // Update status to Watched, set rating 5, and pick custom poster via Fetch Poster
-        await page.selectOption('#tv-status-input', 'watched');
-        await page.click('#rating-trigger');
-        await page.click('#rating-options .custom-option[data-value="5"]');
-        await page.click('#show-poster-btn');
+        // Update status inline via Status popover -> verify ALL 3 options (including Want to Watch) are unclipped & clickable
+        await page.click('#info-tv-status');
+        await page.waitForSelector('#info-status-menu', { state: 'visible' });
+        const statusHitTest = await page.evaluate(() => {
+            return Array.from(document.querySelectorAll('#info-status-menu [data-tv-status]')).map(el => {
+                const r = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return { status: el.dataset.tvStatus, hitIsSelf: Boolean(hit && (hit === el || el.contains(hit))) };
+            });
+        });
+        assert.deepStrictEqual(statusHitTest, [
+            { status: 'watching', hitIsSelf: true },
+            { status: 'watched', hitIsSelf: true },
+            { status: 'want_to_watch', hitIsSelf: true }
+        ], `Expected all 3 status popover options to be unclipped and clickable, got: ${JSON.stringify(statusHitTest)}`);
+
+        await page.click('#info-status-menu [data-tv-status="want_to_watch"]');
+        await page.waitForTimeout(80);
+        assert.ok((await page.textContent('#info-tv-status')).includes('Want to Watch'));
+
+        await page.click('#info-tv-status');
+        await page.waitForSelector('#info-status-menu', { state: 'visible' });
+        await page.click('#info-status-menu [data-tv-status="watched"]');
+        await page.waitForTimeout(100);
+
+        // Update manual rating inline via Rating popover -> verify popover is unclipped, right-aligned inside modal, and hit-testable
+        await page.click('#info-tv-rating');
+        await page.waitForSelector('#info-rating-menu', { state: 'visible' });
+        const ratingHitTest = await page.evaluate(() => {
+            const modalRect = document.querySelector('#movie-info-modal .modal-content').getBoundingClientRect();
+            const menuRect = document.getElementById('info-rating-menu').getBoundingClientRect();
+            const firstOpt = document.querySelector('#info-rating-menu [data-tv-rating="0"]');
+            const optRect = firstOpt.getBoundingClientRect();
+            const hit = document.elementFromPoint(optRect.left + optRect.width / 2, optRect.top + optRect.height / 2);
+            return {
+                withinModalRight: menuRect.right <= modalRect.right + 1,
+                hitIsSelf: Boolean(hit && (hit === firstOpt || firstOpt.contains(hit)))
+            };
+        });
+        assert.strictEqual(ratingHitTest.withinModalRight, true, 'Rating popover should stay inside modal right edge');
+        assert.strictEqual(ratingHitTest.hitIsSelf, true, 'Rating popover options must be unclipped and clickable');
+        await page.click('#info-rating-menu [data-tv-rating="5"]');
+        await page.waitForTimeout(100);
+
+        // Change show poster directly via Fetch Poster button at bottom (no URL input!)
+        await page.click('#info-change-poster-btn');
         await page.waitForSelector('#poster-modal .poster-item', { state: 'visible' });
         await page.click('#poster-modal .poster-item');
-        assert.strictEqual(await page.inputValue('#custom-poster-input'), '/bb-alt-poster.jpg');
-
-        await page.click('#save-btn');
-        await page.waitForSelector('#movie-details-modal', { state: 'hidden' });
+        await page.waitForSelector('#info-reset-poster-btn', { state: 'visible' });
 
         assert.strictEqual(await page.textContent('.movie-card.tv-card .status-badge'), 'Watched');
         assert.strictEqual(await page.locator('.movie-card.tv-card .rating-star-card.filled').count(), 5);
         assert.strictEqual(DatabaseService.getAllMedia('tv').length, 1);
-        console.log('✅ TEST 4 PASS: Duplicate TV search opened Edit mode, updated status/rating/poster with no duplicate');
+        assert.strictEqual(DatabaseService.getAllMedia('tv')[0].customPoster, '/bb-alt-poster.jpg');
+        console.log('✅ TEST 4 PASS: Duplicate TV search opened Show Info directly, updated status/rating/poster inline with no Edit modal');
 
-        // 5. Open Info modal -> verify Status, First Air Date, Genres, Seasons, Episodes, IMDb only (Letterboxd hidden)
-        await page.click('.movie-card.tv-card');
-        await page.waitForSelector('#movie-info-modal', { state: 'visible' });
-
-        assert.strictEqual(await page.textContent('#info-tv-status'), 'Watched');
+        // 5. Verify Info modal shows TV metadata and IMDb-only link (Letterboxd hidden)
+        assert.ok((await page.textContent('#info-tv-status')).includes('Watched'));
         assert.strictEqual(await page.textContent('#info-first-air-date'), '20-01-2008');
         assert.strictEqual(await page.textContent('#info-genres'), 'Drama, Crime');
         assert.strictEqual(await page.textContent('#info-seasons'), '5');

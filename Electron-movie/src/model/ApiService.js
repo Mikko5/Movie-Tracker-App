@@ -230,6 +230,37 @@ export const getAllPosters = async (tmdbId, showMessage, mediaType = 'movie') =>
 };
 
 /**
+ * Fetches posters for a specific TV show season, falling back to main TV show posters
+ * if TMDB has no season-specific artwork available.
+ * @param {number} tmdbId - The TMDB TV series ID
+ * @param {number} seasonNumber - The 1-indexed season number
+ * @param {Function} showMessage - Callback to display error messages
+ * @returns {Promise<Array|null>} Array of poster paths or null on failure
+ */
+export const getSeasonPosters = async (tmdbId, seasonNumber, showMessage) => {
+    if (!tmdbId || seasonNumber === undefined || seasonNumber === null) {
+        return null;
+    }
+
+    try {
+        const response = await fetchWithFallback(
+            `/tv/${tmdbId}/season/${seasonNumber}/images?include_image_language=null%2Cen`
+        );
+        if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data.posters) && data.posters.length > 0) {
+                return data.posters.map(p => p.file_path);
+            }
+        }
+    } catch (error) {
+        console.warn('Season poster fetch failed, falling back to show posters:', error);
+    }
+
+    // Automatic fallback to main TV show posters when season-specific posters are unavailable
+    return getAllPosters(tmdbId, showMessage, 'tv');
+};
+
+/**
  * Fetches a random poster for a movie (legacy function)
  * @param {number} tmdbId - The TMDB ID of the movie
  * @param {Function} showMessage - Callback to display error messages

@@ -123,6 +123,8 @@ The proxy enforces a strict whitelist allowing only safe read endpoints:
 - `GET /3/movie/{id}/(credits|images|videos)`
 - `GET /3/tv/{id}` (supporting `?append_to_response=credits,images,videos,external_ids`)
 - `GET /3/tv/{id}/(credits|images|videos|external_ids)`
+- `GET /3/tv/{id}/season/{season_number}`
+- `GET /3/tv/{id}/season/{season_number}/images`
 - `GET /3/trending/movie/(day|week)`
 - `GET /3/movie/(popular|top_rated|now_playing|upcoming)`
 - `GET /3/genre/movie/list`

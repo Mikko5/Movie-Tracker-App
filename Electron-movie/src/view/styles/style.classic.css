@@ -551,6 +551,7 @@ h1 {
     border-top: 1px solid var(--border-color);
     padding-top: 25px;
     margin-top: 25px;
+    overflow: visible;
 }
 
 .info-item strong {
@@ -757,6 +758,7 @@ select option {
     border-top: 1px solid var(--border-color);
     padding-top: 25px;
     margin-top: 25px;
+    overflow: visible;
 }
 
 .info-item strong {
@@ -1253,4 +1255,444 @@ select option {
     margin-left: 6px;
     font-size: 0.9rem;
     color: var(--text-primary);
+}
+
+/* --- TV Card Progress Meta (Classic) --- */
+.tv-card-meta-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.tv-card-progress {
+    font-size: 0.74rem;
+    color: var(--text-primary);
+}
+
+/* --- TV Show Seasons Modal (Refined Design 1 - Classic) --- */
+.modal-content.info-modal-tv {
+    max-width: 740px;
+    width: 92%;
+    max-height: 86vh;
+    overflow-y: auto;
+}
+
+.tv-seasons-section {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-color);
+}
+
+.seasons-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.seasons-header-left {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.seasons-header-left strong {
+    font-size: 0.92rem;
+    color: #fff;
+}
+
+.seasons-progress-text {
+    font-size: 0.82rem;
+    color: var(--text-primary);
+}
+
+.refresh-seasons-btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-panel);
+    color: #fff;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.refresh-seasons-btn:hover:not(:disabled) {
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.seasons-progress-bar {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background-color: rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+    margin-bottom: 14px;
+}
+
+.seasons-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: var(--accent-green);
+    transition: width 0.2s ease;
+}
+
+.tv-seasons-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.seasons-empty-msg {
+    margin: 8px 0;
+    font-size: 0.88rem;
+    color: var(--text-primary);
+    text-align: center;
+}
+
+.season-row {
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background-color: rgba(20, 24, 28, 0.72);
+    overflow: hidden;
+}
+
+.season-row.expanded {
+    border-color: var(--accent-green);
+}
+
+.season-row-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+}
+
+.season-poster {
+    width: 56px;
+    height: 84px;
+    object-fit: cover;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    flex-shrink: 0;
+}
+
+.season-main-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.season-title-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.season-name {
+    margin: 0;
+    font-size: 0.98rem;
+    color: #fff;
+}
+
+.season-meta {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.season-sub-info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--text-primary);
+}
+
+.season-stars {
+    font-size: 0.9rem;
+}
+
+.season-status-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 6px;
+    background-color: var(--bg-dark);
+    border: 1px solid var(--border-color);
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.season-status-btn {
+    padding: 5px 9px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.season-status-btn--not_watched.active {
+    background-color: var(--bg-panel);
+    color: #fff;
+    font-weight: 700;
+}
+
+.season-status-btn--watching.active {
+    background-color: rgba(33, 150, 243, 0.25);
+    color: #64b5f6;
+    font-weight: 700;
+}
+
+.season-status-btn--watched.active {
+    background-color: var(--accent-green);
+    color: var(--bg-dark);
+    font-weight: 700;
+}
+
+.season-chevron {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.season-editor-drawer {
+    padding: 14px;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.season-editor-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+}
+
+.season-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.season-field-group label {
+    font-size: 0.76rem;
+    color: var(--text-primary);
+}
+
+.season-field-group select,
+.season-field-group input[type="date"] {
+    padding: 7px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-dark);
+    color: #fff;
+    font-size: 0.82rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.season-date-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.season-today-btn {
+    padding: 7px 10px;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    font-size: 0.76rem;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.season-today-btn:hover {
+    color: #fff;
+    border-color: #fff;
+}
+
+.season-editor-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.season-poster-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.season-fetch-poster-btn {
+    padding: 7px 14px;
+    border-radius: 5px;
+    border: 1px solid var(--accent-green);
+    background-color: rgba(0, 224, 84, 0.14);
+    color: var(--accent-green);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.season-fetch-poster-btn:hover:not(:disabled) {
+    background-color: var(--accent-green);
+    color: var(--bg-dark);
+}
+
+.season-reset-poster-btn {
+    padding: 7px 10px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.season-reset-poster-btn:hover {
+    color: #ff6b6b;
+    border-color: rgba(255, 107, 107, 0.4);
+}
+
+.season-autosave-hint {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+/* --- Inline Clickable Status & Rating Popovers in TV Show Info Modal (Classic) --- */
+.info-popover-anchor {
+    position: relative;
+}
+
+.info-clickable-trigger {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    margin-top: 3px;
+}
+
+.info-clickable-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-dark);
+}
+
+.info-clickable-trigger:hover .info-clickable-rating {
+    border-color: var(--accent-green);
+}
+
+.info-rating-placeholder {
+    font-size: 0.84rem;
+    color: var(--text-primary);
+}
+
+.info-popover-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    z-index: 80;
+    min-width: 175px;
+    padding: 5px;
+    border-radius: 7px;
+    background-color: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.info-rating-menu {
+    left: auto;
+    right: 0;
+    max-height: 230px;
+    overflow-y: auto;
+    min-width: 200px;
+}
+
+.info-popover-option {
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: #fff;
+    font-size: 0.84rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.info-popover-option:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.info-popover-option.active {
+    background-color: rgba(0, 224, 84, 0.2);
+    color: var(--accent-green);
+    font-weight: 700;
+}
+
+.poster-btn-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.tv-poster-selected-hint {
+    font-size: 0.84rem;
+    color: var(--accent-green);
+    font-weight: 600;
+}
+
+#info-change-poster-btn {
+    background-color: rgba(0, 224, 84, 0.15);
+    color: var(--accent-green);
+    border: 1px solid var(--accent-green);
+}
+
+#info-change-poster-btn:hover {
+    background-color: var(--accent-green);
+    color: var(--bg-dark);
+}
+
+#info-reset-poster-btn {
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+}
+
+#info-reset-poster-btn:hover {
+    color: #ff6b6b;
+    border-color: rgba(255, 107, 107, 0.5);
 }

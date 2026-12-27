@@ -119,7 +119,34 @@ class DatabaseService {
             }
         }
 
-        this.db.exec('CREATE INDEX IF NOT EXISTS idx_watch_status ON media_items(watchStatus);');
+        this.db.exec(`
+            CREATE INDEX IF NOT EXISTS idx_watch_status ON media_items(watchStatus);
+
+            CREATE TABLE IF NOT EXISTS tv_seasons (
+                seasonEntryId TEXT PRIMARY KEY,
+                parentEntryId TEXT NOT NULL,
+                tmdbSeasonId INTEGER,
+                season_number INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                air_date TEXT,
+                episode_count INTEGER DEFAULT 0,
+                poster_path TEXT,
+                customPoster TEXT,
+                watchStatus TEXT NOT NULL DEFAULT 'not_watched',
+                userRating REAL DEFAULT 0,
+                startDate TEXT DEFAULT '',
+                finishDate TEXT DEFAULT '',
+                format TEXT DEFAULT '',
+                isRewatch INTEGER DEFAULT 0,
+                comment TEXT DEFAULT '',
+                createdAt TEXT DEFAULT (datetime('now')),
+                updatedAt TEXT DEFAULT (datetime('now')),
+                FOREIGN KEY (parentEntryId) REFERENCES media_items(entryId) ON DELETE CASCADE
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_tv_seasons_parent_num ON tv_seasons(parentEntryId, season_number);
+            CREATE INDEX IF NOT EXISTS idx_tv_seasons_parent ON tv_seasons(parentEntryId);
+        `);
     }
 
     /**
@@ -498,6 +525,244 @@ class DatabaseService {
             this.scheduleDebouncedBackup();
         }
         return result;
+    }
+
+    // --- TV Seasons CRUD & Safe TMDB Merge ---
+
+    /**
+     * Maps a tv_seasons SQLite row into the frontend season object format.
+     */
+    _mapSeasonRow(row) {
+        if (!row) return null;
+        return {
+            seasonEntryId: row.seasonEntryId,
+            parentEntryId: row.parentEntryId,
+            tmdbSeasonId: row.tmdbSeasonId !== null && row.tmdbSeasonId !== undefined ? row.tmdbSeasonId : null,
+            season_number: row.season_number,
+            name: row.name,
+            air_date: row.air_date || '',
+            episode_count: row.episode_count || 0,
+            poster_path: row.poster_path || null,
+            customPoster: row.customPoster || '',
+            watchStatus: row.watchStatus || 'not_watched',
+            userRating: row.userRating !== null && row.userRating !== undefined ? row.userRating : 0,
+            startDate: row.startDate || '',
+            finishDate: row.finishDate || '',
+            format: row.format || '',
+            isRewatch: Boolean(row.isRewatch),
+            comment: row.comment || '',
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt
+        };
+    }
+
+    /**
+     * Gets all tracked regular seasons for a specific TV show, ordered by season_number.
+     * @param {string} parentEntryId
+     * @returns {Array}
+     */
+    getSeasonsByShow(parentEntryId) {
+        if (!parentEntryId) return [];
+        const rows = this.db
+            .prepare('SELECT * FROM tv_seasons WHERE parentEntryId = ? ORDER BY season_number ASC')
+            .all(parentEntryId);
+        return rows.map(r => this._mapSeasonRow(r));
+    }
+
+    /**
+     * Gets all TV seasons grouped by parentEntryId in a single query (for instant startup rendering).
+     * @returns {Object.<string, Array>}
+     */
+    getAllSeasonsGrouped() {
+        const rows = this.db
+            .prepare('SELECT * FROM tv_seasons ORDER BY parentEntryId ASC, season_number ASC')
+            .all();
+        const grouped = {};
+        for (const row of rows) {
+            const mapped = this._mapSeasonRow(row);
+            if (!grouped[mapped.parentEntryId]) {
+                grouped[mapped.parentEntryId] = [];
+            }
+            grouped[mapped.parentEntryId].push(mapped);
+        }
+        return grouped;
+    }
+
+    /**
+     * Safely merges TMDB season metadata into tv_seasons for a show without overwriting
+     * any user-owned tracking fields (watchStatus, userRating, startDate, finishDate, customPoster, format, isRewatch, comment).
+     * Excludes Season 0 (Specials) by default.
+     * @param {string} parentEntryId
+     * @param {Array} tmdbSeasons
+     * @param {boolean} [triggerBackup=true]
+     * @returns {Array} Updated ordered list of seasons for this show
+     */
+    syncShowSeasons(parentEntryId, tmdbSeasons, triggerBackup = true) {
+        if (!parentEntryId || !Array.isArray(tmdbSeasons)) {
+            return this.getSeasonsByShow(parentEntryId);
+        }
+
+        const parentExists = this.db
+            .prepare('SELECT entryId FROM media_items WHERE entryId = ?')
+            .get(parentEntryId);
+        if (!parentExists) {
+            return [];
+        }
+
+        const regularSeasons = tmdbSeasons
+            .filter(s => s && Number.isInteger(Number(s.season_number)) && Number(s.season_number) > 0)
+            .sort((a, b) => Number(a.season_number) - Number(b.season_number));
+
+        const syncTx = this.db.transaction((seasonsList) => {
+            const existingRows = this.db
+                .prepare('SELECT seasonEntryId, season_number FROM tv_seasons WHERE parentEntryId = ?')
+                .all(parentEntryId);
+            const existingByNum = new Map(existingRows.map(r => [Number(r.season_number), r.seasonEntryId]));
+
+            const insertStmt = this.db.prepare(`
+                INSERT INTO tv_seasons (
+                    seasonEntryId, parentEntryId, tmdbSeasonId, season_number, name,
+                    air_date, episode_count, poster_path, customPoster,
+                    watchStatus, userRating, startDate, finishDate,
+                    format, isRewatch, comment, createdAt, updatedAt
+                ) VALUES (
+                    @seasonEntryId, @parentEntryId, @tmdbSeasonId, @season_number, @name,
+                    @air_date, @episode_count, @poster_path, @customPoster,
+                    @watchStatus, @userRating, @startDate, @finishDate,
+                    @format, @isRewatch, @comment, datetime('now'), datetime('now')
+                )
+            `);
+
+            const updateMetaStmt = this.db.prepare(`
+                UPDATE tv_seasons SET
+                    tmdbSeasonId = @tmdbSeasonId,
+                    name = @name,
+                    air_date = @air_date,
+                    episode_count = @episode_count,
+                    poster_path = @poster_path,
+                    updatedAt = datetime('now')
+                WHERE seasonEntryId = @seasonEntryId
+            `);
+
+            for (const raw of seasonsList) {
+                const seasonNum = Number(raw.season_number);
+                const tmdbSeasonId = raw.tmdbSeasonId !== undefined && raw.tmdbSeasonId !== null
+                    ? Number(raw.tmdbSeasonId)
+                    : (raw.id !== undefined && raw.id !== null ? Number(raw.id) : null);
+                const name = raw.name ? String(raw.name) : `Season ${seasonNum}`;
+                const airDate = raw.air_date ? String(raw.air_date) : null;
+                const episodeCount = raw.episode_count !== undefined && raw.episode_count !== null
+                    ? parseInt(raw.episode_count, 10) || 0
+                    : 0;
+                const posterPath = raw.poster_path ? String(raw.poster_path) : null;
+
+                const existingId = existingByNum.get(seasonNum);
+                if (existingId) {
+                    updateMetaStmt.run({
+                        seasonEntryId: existingId,
+                        tmdbSeasonId,
+                        name,
+                        air_date: airDate,
+                        episode_count: episodeCount,
+                        poster_path: posterPath
+                    });
+                } else {
+                    const seasonEntryId = raw.seasonEntryId || `${parentEntryId}:s${seasonNum}`;
+                    insertStmt.run({
+                        seasonEntryId,
+                        parentEntryId,
+                        tmdbSeasonId,
+                        season_number: seasonNum,
+                        name,
+                        air_date: airDate,
+                        episode_count: episodeCount,
+                        poster_path: posterPath,
+                        customPoster: raw.customPoster ? String(raw.customPoster) : null,
+                        watchStatus: raw.watchStatus ? String(raw.watchStatus) : 'not_watched',
+                        userRating: raw.userRating !== undefined && raw.userRating !== null ? parseFloat(raw.userRating) || 0 : 0,
+                        startDate: raw.startDate ? String(raw.startDate) : '',
+                        finishDate: raw.finishDate ? String(raw.finishDate) : '',
+                        format: raw.format ? String(raw.format) : '',
+                        isRewatch: raw.isRewatch ? 1 : 0,
+                        comment: raw.comment ? String(raw.comment) : ''
+                    });
+                }
+            }
+
+            // Keep parent show's cached regular season & episode totals in sync
+            if (seasonsList.length > 0) {
+                const totalEpisodes = seasonsList.reduce((sum, s) => sum + (parseInt(s.episode_count, 10) || 0), 0);
+                this.db.prepare(`
+                    UPDATE media_items SET
+                        number_of_seasons = ?,
+                        number_of_episodes = ?,
+                        updatedAt = datetime('now')
+                    WHERE entryId = ?
+                `).run(seasonsList.length, totalEpisodes, parentEntryId);
+            }
+        });
+
+        syncTx(regularSeasons);
+        if (triggerBackup) {
+            this.scheduleDebouncedBackup();
+        }
+        return this.getSeasonsByShow(parentEntryId);
+    }
+
+    /**
+     * Updates user tracking fields on a single TV season row.
+     * @param {string} seasonEntryId
+     * @param {Object} updates
+     * @returns {Object|null}
+     */
+    updateSeason(seasonEntryId, updates = {}) {
+        const existing = this.db
+            .prepare('SELECT * FROM tv_seasons WHERE seasonEntryId = ?')
+            .get(seasonEntryId);
+        if (!existing) return null;
+
+        const watchStatus = updates.watchStatus !== undefined ? String(updates.watchStatus) : existing.watchStatus;
+        const userRating = updates.userRating !== undefined && updates.userRating !== null
+            ? parseFloat(updates.userRating) || 0
+            : existing.userRating;
+        const startDate = updates.startDate !== undefined ? String(updates.startDate || '') : (existing.startDate || '');
+        const finishDate = updates.finishDate !== undefined ? String(updates.finishDate || '') : (existing.finishDate || '');
+        const customPoster = updates.customPoster !== undefined
+            ? (updates.customPoster ? String(updates.customPoster) : null)
+            : existing.customPoster;
+        const format = updates.format !== undefined ? String(updates.format || '') : (existing.format || '');
+        const isRewatch = updates.isRewatch !== undefined ? (updates.isRewatch ? 1 : 0) : existing.isRewatch;
+        const comment = updates.comment !== undefined ? String(updates.comment || '') : (existing.comment || '');
+
+        this.db.prepare(`
+            UPDATE tv_seasons SET
+                watchStatus = @watchStatus,
+                userRating = @userRating,
+                startDate = @startDate,
+                finishDate = @finishDate,
+                customPoster = @customPoster,
+                format = @format,
+                isRewatch = @isRewatch,
+                comment = @comment,
+                updatedAt = datetime('now')
+            WHERE seasonEntryId = @seasonEntryId
+        `).run({
+            seasonEntryId,
+            watchStatus,
+            userRating,
+            startDate,
+            finishDate,
+            customPoster,
+            format,
+            isRewatch,
+            comment
+        });
+
+        this.scheduleDebouncedBackup();
+        const updated = this.db
+            .prepare('SELECT * FROM tv_seasons WHERE seasonEntryId = ?')
+            .get(seasonEntryId);
+        return this._mapSeasonRow(updated);
     }
 
     // --- Backup & Recovery Engine ---

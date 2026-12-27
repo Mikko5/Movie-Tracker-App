@@ -439,6 +439,45 @@ ipcMain.handle('db:sync-media', async (event, movies) => {
     }
 });
 
+// --- TV Seasons IPC Handlers ---
+
+ipcMain.handle('db:get-seasons', async (event, parentEntryId) => {
+    try {
+        return DatabaseService.getSeasonsByShow(parentEntryId);
+    } catch (err) {
+        console.error('db:get-seasons failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:get-all-seasons', async () => {
+    try {
+        return DatabaseService.getAllSeasonsGrouped();
+    } catch (err) {
+        console.error('db:get-all-seasons failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:sync-seasons', async (event, parentEntryId, tmdbSeasons) => {
+    try {
+        prefetchedStartupMedia = null;
+        return DatabaseService.syncShowSeasons(parentEntryId, tmdbSeasons);
+    } catch (err) {
+        console.error('db:sync-seasons failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:update-season', async (event, seasonEntryId, updates) => {
+    try {
+        return DatabaseService.updateSeason(seasonEntryId, updates);
+    } catch (err) {
+        console.error('db:update-season failed:', err);
+        return { error: err.message };
+    }
+});
+
 // Backward-compatibility wrappers for read-json / write-json
 ipcMain.handle('read-json', async () => {
     try {

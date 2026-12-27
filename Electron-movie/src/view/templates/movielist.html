@@ -9,6 +9,7 @@
     <link id="theme-stylesheet" rel="stylesheet" href="../styles/style.css">
     <link rel="modulepreload" href="../../app.js">
     <link rel="modulepreload" href="../../model/TmdbAdapter.js">
+    <link rel="modulepreload" href="../../model/MediaComposite.js">
     <link rel="modulepreload" href="../../model/MediaModel.js">
     <link rel="modulepreload" href="../../model/MovieModel.js">
     <link rel="modulepreload" href="../../model/TvShowModel.js">
@@ -16,11 +17,13 @@
     <link rel="modulepreload" href="../UIHelpers.js">
     <link rel="modulepreload" href="../MovieListView.js">
     <link rel="modulepreload" href="../ModalView.js">
+    <link rel="modulepreload" href="../SeasonListView.js">
     <link rel="modulepreload" href="../PosterGridView.js">
     <link rel="modulepreload" href="../../controller/AppController.js">
     <link rel="modulepreload" href="../../controller/BaseMediaController.js">
     <link rel="modulepreload" href="../../controller/MovieController.js">
     <link rel="modulepreload" href="../../controller/TvShowController.js">
+    <link rel="modulepreload" href="../../controller/SeasonController.js">
     <link rel="modulepreload" href="../../controller/SettingsController.js">
     <link rel="modulepreload" href="../../controller/SearchController.js">
     <link rel="modulepreload" href="../../controller/FilterController.js">
@@ -177,9 +180,12 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="custom-poster-input">Poster URL:</label>
-                    <input type="text" id="custom-poster-input" placeholder="Optional poster URL">
-                    <button type="button" id="show-poster-btn">Fetch Poster</button>
+                    <label for="custom-poster-input" data-media-scope="movie">Poster URL:</label>
+                    <input type="text" id="custom-poster-input" data-media-scope="movie" placeholder="Optional poster URL">
+                    <div class="poster-btn-row">
+                        <button type="button" id="show-poster-btn">Fetch Poster</button>
+                        <span id="tv-poster-selected-hint" class="tv-poster-selected-hint" data-media-scope="tv" style="display: none;"></span>
+                    </div>
                 </div>
 
                 <div class="modal-buttons">
@@ -202,9 +208,14 @@
                     <strong>Director</strong>
                     <p id="info-director"></p>
                 </div>
-                <div class="info-item" data-media-scope="tv" style="display: none;">
+                <div class="info-item info-popover-anchor" data-media-scope="tv" style="display: none;">
                     <strong>Status</strong>
-                    <p id="info-tv-status"></p>
+                    <div id="info-tv-status" class="info-clickable-trigger" role="button" tabindex="0" aria-haspopup="menu" title="Click to change status"></div>
+                    <div id="info-status-menu" class="info-popover-menu" role="menu" style="display: none;">
+                        <button type="button" class="info-popover-option" data-tv-status="watching" role="menuitem">Watching</button>
+                        <button type="button" class="info-popover-option" data-tv-status="watched" role="menuitem">Watched</button>
+                        <button type="button" class="info-popover-option" data-tv-status="want_to_watch" role="menuitem">Want to Watch</button>
+                    </div>
                 </div>
                 <div class="info-item" data-media-scope="tv" style="display: none;">
                     <strong>First Air Date</strong>
@@ -222,9 +233,10 @@
                     <strong>Episodes</strong>
                     <p id="info-episodes"></p>
                 </div>
-                <div class="info-item" id="info-tv-rating-p" data-media-scope="tv" style="display: none;">
+                <div class="info-item info-popover-anchor" id="info-tv-rating-p" data-media-scope="tv" style="display: none;">
                     <strong>Your Rating</strong>
-                    <div id="info-tv-rating"></div>
+                    <div id="info-tv-rating" class="info-clickable-trigger" role="button" tabindex="0" aria-haspopup="menu" title="Click to change rating"></div>
+                    <div id="info-rating-menu" class="info-popover-menu info-rating-menu" role="menu" style="display: none;"></div>
                 </div>
                 <div class="info-item" data-media-scope="movie">
                     <strong>Runtime</strong>
@@ -247,8 +259,24 @@
                 <strong>Comments</strong>
                 <p id="info-comment"></p>
             </div>
+            <!-- TV Show Seasons Tracker (Refined Design 1: Inline Expandable Rows) -->
+            <div id="tv-seasons-section" class="tv-seasons-section" data-media-scope="tv" style="display: none;">
+                <div class="seasons-section-header">
+                    <div class="seasons-header-left">
+                        <strong>Seasons</strong>
+                        <span id="tv-seasons-progress-text" class="seasons-progress-text"></span>
+                    </div>
+                    <button type="button" id="refresh-seasons-btn" class="refresh-seasons-btn">Refresh Seasons</button>
+                </div>
+                <div class="seasons-progress-bar">
+                    <div id="tv-seasons-progress-fill" class="seasons-progress-fill" style="width: 0%;"></div>
+                </div>
+                <ul id="tv-seasons-list" class="tv-seasons-list"></ul>
+            </div>
             <div class="info-buttons">
-                <button type="button" id="edit-btn">Edit</button>
+                <button type="button" id="edit-btn" data-media-scope="movie">Edit</button>
+                <button type="button" id="info-change-poster-btn" data-media-scope="tv" style="display: none;">Fetch Poster</button>
+                <button type="button" id="info-reset-poster-btn" data-media-scope="tv" style="display: none;">Reset Poster</button>
                 <button type="button" id="delete-btn">Delete</button>
                 <button type="button" id="imdb-btn">IMDb</button>
                 <button type="button" id="letterboxd-btn" data-media-scope="movie">Letterboxd</button>

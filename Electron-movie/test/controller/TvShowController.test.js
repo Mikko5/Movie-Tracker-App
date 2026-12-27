@@ -14,7 +14,9 @@ jest.mock('../../src/view/MovieListView.js', () => ({
 
 jest.mock('../../src/view/ModalView.js', () => ({
     getDetailsFormData: jest.fn(),
-    setCustomPosterInput: jest.fn()
+    setCustomPosterInput: jest.fn(),
+    openInfoModal: jest.fn(),
+    closeInfoPopovers: jest.fn()
 }));
 
 jest.mock('../../src/view/UIHelpers.js', () => ({
@@ -25,6 +27,10 @@ jest.mock('../../src/view/UIHelpers.js', () => ({
 jest.mock('../../src/controller/ModalManager.js', () => ({
     push: jest.fn(),
     pop: jest.fn()
+}));
+
+jest.mock('../../src/controller/SeasonController.js', () => ({
+    openForShow: jest.fn()
 }));
 
 import { TvShowController } from '../../src/controller/TvShowController.js';
@@ -115,7 +121,7 @@ describe('TvShowController & BaseMediaController', () => {
         expect(onClearSearch).toHaveBeenCalled();
     });
 
-    test('updates existing TV show via granular db:update-media IPC', async () => {
+    test('updates existing TV show inline (status, manual rating, and poster) via granular db:update-media IPC', async () => {
         const existing = {
             entryId: 'tv-1',
             id: 1396,
@@ -127,26 +133,34 @@ describe('TvShowController & BaseMediaController', () => {
         model.setItems([existing]);
         controller.openEditByEntryId('tv-1');
 
-        expect(ModalManager.push).toHaveBeenCalledWith('details', {
-            movie: existing,
-            entryId: 'tv-1',
-            watchedMovies: [existing]
-        });
+        expect(ModalManager.push).toHaveBeenCalledWith('info', existing);
 
-        ModalView.getDetailsFormData.mockReturnValueOnce({
-            watchStatus: 'watched',
-            userRating: 5,
-            customPoster: ''
-        });
-        await controller.onFormSubmit({ preventDefault: jest.fn() });
-
+        await controller.updateCurrentShowStatus('watched');
         expect(model.findByEntryId('tv-1').watchStatus).toBe('watched');
-        expect(model.findByEntryId('tv-1').userRating).toBe(5);
         expect(window.electronAPI.invoke).toHaveBeenCalledWith(
             'db:update-media',
             'tv-1',
-            expect.objectContaining({ watchStatus: 'watched', userRating: 5 })
+            expect.objectContaining({ watchStatus: 'watched' })
         );
+
+        await controller.updateCurrentShowRating(4.5);
+        expect(model.findByEntryId('tv-1').userRating).toBe(4.5);
+        expect(window.electronAPI.invoke).toHaveBeenCalledWith(
+            'db:update-media',
+            'tv-1',
+            expect.objectContaining({ userRating: 4.5 })
+        );
+
+        // Fetch Show Poster directly from Info modal and Reset Poster
+        ApiService.getAllPosters.mockResolvedValueOnce(['/bb-custom.jpg']);
+        await controller.fetchCurrentShowPoster();
+        const posterCall = ModalManager.push.mock.calls.find(c => c[0] === 'poster');
+        expect(posterCall).toBeTruthy();
+        await posterCall[1].callback('/bb-custom.jpg');
+        expect(model.findByEntryId('tv-1').customPoster).toBe('/bb-custom.jpg');
+
+        await controller.resetCurrentShowPoster();
+        expect(model.findByEntryId('tv-1').customPoster).toBe('');
     });
 
     test('fetches TV posters using mediaType="tv"', async () => {
