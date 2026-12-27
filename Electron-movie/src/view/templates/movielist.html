@@ -8,13 +8,20 @@
     <title>My Movie Tracker</title>
     <link id="theme-stylesheet" rel="stylesheet" href="../styles/style.css">
     <link rel="modulepreload" href="../../app.js">
+    <link rel="modulepreload" href="../../model/TmdbAdapter.js">
+    <link rel="modulepreload" href="../../model/MediaModel.js">
     <link rel="modulepreload" href="../../model/MovieModel.js">
+    <link rel="modulepreload" href="../../model/TvShowModel.js">
     <link rel="modulepreload" href="../../model/ApiService.js">
     <link rel="modulepreload" href="../UIHelpers.js">
     <link rel="modulepreload" href="../MovieListView.js">
     <link rel="modulepreload" href="../ModalView.js">
     <link rel="modulepreload" href="../PosterGridView.js">
+    <link rel="modulepreload" href="../../controller/AppController.js">
+    <link rel="modulepreload" href="../../controller/BaseMediaController.js">
     <link rel="modulepreload" href="../../controller/MovieController.js">
+    <link rel="modulepreload" href="../../controller/TvShowController.js">
+    <link rel="modulepreload" href="../../controller/SettingsController.js">
     <link rel="modulepreload" href="../../controller/SearchController.js">
     <link rel="modulepreload" href="../../controller/FilterController.js">
     <link rel="modulepreload" href="../../controller/LetterboxdController.js">
@@ -24,7 +31,13 @@
 <body>
     <div class="container">
         <header>
-            <h1>My Movie Tracker</h1>
+            <div class="header-left">
+                <h1>My Movie Tracker</h1>
+                <nav class="media-tabs" role="tablist" aria-label="Media Type">
+                    <button type="button" class="media-tab-btn active" data-tab="movie" role="tab" aria-selected="true">Movies</button>
+                    <button type="button" class="media-tab-btn" data-tab="tv" role="tab" aria-selected="false">TV Shows</button>
+                </nav>
+            </div>
             <div class="header-actions">
                 <button id="settings-btn">Settings</button>
                 <button id="open-search-btn">Search</button>
@@ -44,6 +57,14 @@
                     <!-- Search results will be injected here -->
                 </ul>
             </div>
+        </div>
+
+        <!-- TV Show 1-Click Status Pills -->
+        <div id="tv-status-pills" class="status-pills" style="display: none;" role="group" aria-label="TV Show Status Filter">
+            <button type="button" class="status-pill active" data-status="all">All</button>
+            <button type="button" class="status-pill" data-status="watching">Watching</button>
+            <button type="button" class="status-pill" data-status="watched">Watched</button>
+            <button type="button" class="status-pill" data-status="want_to_watch">Want to Watch</button>
         </div>
 
         <!-- Sorting and Filtering Section -->
@@ -72,19 +93,19 @@
                     <option value="all">All Genres</option>
                 </select>
             </div>
-            <div class="filter-group">
+            <div class="filter-group" id="filter-director-group">
                 <label for="filter-director-select">Director:</label>
                 <select id="filter-director-select">
                     <option value="all">All Directors</option>
                 </select>
             </div>
             <div class="filter-group">
-                <label for="filter-year-select">Release Year:</label>
+                <label for="filter-year-select" id="filter-year-label">Release Year:</label>
                 <select id="filter-year-select">
                     <option value="all">All Years</option>
                 </select>
             </div>
-            <div class="filter-group">
+            <div class="filter-group" id="filter-format-group">
                 <label for="filter-format-select">Format:</label>
                 <select id="filter-format-select">
                     <option value="all">All Formats</option>
@@ -104,6 +125,14 @@
             <h2 id="modal-movie-title"></h2>
             <form id="details-form">
                 <div id="modal-message-box"></div>
+                <div class="form-group" data-media-scope="tv" style="display: none;">
+                    <label for="tv-status-input">Watch Status:</label>
+                    <select id="tv-status-input">
+                        <option value="watching">Watching</option>
+                        <option value="watched">Watched</option>
+                        <option value="want_to_watch">Want to Watch</option>
+                    </select>
+                </div>
                 <div class="form-group">
                     <label>Your Rating:</label>
                     <div class="custom-select-container">
@@ -117,18 +146,18 @@
                     </div>
                     <input type="hidden" id="rating-value" value="0">
                 </div>
-                <div class="form-group">
+                <div class="form-group" data-media-scope="movie">
                     <label for="watch-date-input">Date Watched:</label>
                     <div class="date-group">
                         <input type="date" id="watch-date-input">
                         <button type="button" id="today-btn">Today</button>
                     </div>
                 </div>
-                <div class="form-group checkbox-group">
+                <div class="form-group checkbox-group" data-media-scope="movie">
                     <input type="checkbox" id="rewatch-checkbox">
                     <label for="rewatch-checkbox">This is a rewatch</label>
                 </div>
-                <div class="form-group">
+                <div class="form-group" data-media-scope="movie">
                     <label for="format-input">Watched on:</label>
                     <input type="text" list="formats" id="format-input" placeholder="e.g., Netflix, Cinema">
                     <datalist id="formats">
@@ -142,7 +171,7 @@
                         <option value="TV"></option>
                     </datalist>
                 </div>
-                <div class="form-group">
+                <div class="form-group" data-media-scope="movie">
                     <label for="comment-input">Comments:</label>
                     <textarea id="comment-input" rows="3"></textarea>
                 </div>
@@ -169,32 +198,52 @@
                 <span class="close-btn info-close-btn">&times;</span>
             </div>
             <div class="info-grid">
-                <div class="info-item">
+                <div class="info-item" data-media-scope="movie">
                     <strong>Director</strong>
                     <p id="info-director"></p>
+                </div>
+                <div class="info-item" data-media-scope="tv" style="display: none;">
+                    <strong>Status</strong>
+                    <p id="info-tv-status"></p>
+                </div>
+                <div class="info-item" data-media-scope="tv" style="display: none;">
+                    <strong>First Air Date</strong>
+                    <p id="info-first-air-date"></p>
                 </div>
                 <div class="info-item">
                     <strong>Genres</strong>
                     <p id="info-genres"></p>
                 </div>
-                <div class="info-item">
+                <div class="info-item" data-media-scope="tv" style="display: none;">
+                    <strong>Seasons</strong>
+                    <p id="info-seasons"></p>
+                </div>
+                <div class="info-item" data-media-scope="tv" style="display: none;">
+                    <strong>Episodes</strong>
+                    <p id="info-episodes"></p>
+                </div>
+                <div class="info-item" id="info-tv-rating-p" data-media-scope="tv" style="display: none;">
+                    <strong>Your Rating</strong>
+                    <div id="info-tv-rating"></div>
+                </div>
+                <div class="info-item" data-media-scope="movie">
                     <strong>Runtime</strong>
                     <p id="info-runtime"></p>
                 </div>
-                <div class="info-item">
+                <div class="info-item" data-media-scope="movie">
                     <strong>Watched</strong>
                     <p id="info-date"></p>
                 </div>
-                <div class="info-item" id="info-format-p">
+                <div class="info-item" id="info-format-p" data-media-scope="movie">
                     <strong>Format</strong>
                     <p id="info-format"></p>
                 </div>
-                <div class="info-item">
+                <div class="info-item" data-media-scope="movie">
                     <strong>Rewatch</strong>
                     <p id="info-rewatch"></p>
                 </div>
             </div>
-            <div class="info-item" id="info-comment-p">
+            <div class="info-item" id="info-comment-p" data-media-scope="movie">
                 <strong>Comments</strong>
                 <p id="info-comment"></p>
             </div>
@@ -202,8 +251,8 @@
                 <button type="button" id="edit-btn">Edit</button>
                 <button type="button" id="delete-btn">Delete</button>
                 <button type="button" id="imdb-btn">IMDb</button>
-                <button type="button" id="letterboxd-btn">Letterboxd</button>
-                <button type="button" id="letterboxd-review-btn" style="display: none;">My Review</button>
+                <button type="button" id="letterboxd-btn" data-media-scope="movie">Letterboxd</button>
+                <button type="button" id="letterboxd-review-btn" data-media-scope="movie" style="display: none;">My Review</button>
             </div>
         </div>
     </div>
@@ -212,7 +261,7 @@
     <div id="delete-confirm-modal" class="modal">
         <div class="modal-content">
             <h2>Are you sure?</h2>
-            <p>This will permanently remove the movie from your list.</p>
+            <p id="delete-confirm-message">This will permanently remove the movie from your list.</p>
             <div class="modal-buttons">
                 <button type="button" id="cancel-delete-btn">Cancel</button>
                 <button type="button" id="confirm-delete-btn">Yes, delete</button>

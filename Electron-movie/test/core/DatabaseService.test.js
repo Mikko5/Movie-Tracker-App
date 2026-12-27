@@ -541,5 +541,76 @@ describe('DatabaseService', () => {
 
             DatabaseService.deleteMedia('before-restore');
         });
+
+        test('automatically migrates legacy backup lacking TV columns upon restore', () => {
+            const Database = require('better-sqlite3');
+            const legacyBackupFile = path.join(TEST_DIR, 'legacy-no-tv-columns.db');
+            const legacyDb = new Database(legacyBackupFile);
+            legacyDb.exec(`
+                CREATE TABLE media_items (
+                    entryId TEXT PRIMARY KEY,
+                    id INTEGER,
+                    media_type TEXT NOT NULL DEFAULT 'movie',
+                    title TEXT NOT NULL,
+                    poster_path TEXT,
+                    customPoster TEXT,
+                    release_date TEXT,
+                    runtime INTEGER,
+                    genres TEXT,
+                    imdb_id TEXT,
+                    director TEXT,
+                    score REAL,
+                    userRating REAL,
+                    watchDate TEXT,
+                    format TEXT,
+                    comment TEXT,
+                    isRewatch INTEGER DEFAULT 0,
+                    letterboxdSyncId TEXT,
+                    letterboxdUrl TEXT,
+                    createdAt TEXT DEFAULT (datetime('now')),
+                    updatedAt TEXT DEFAULT (datetime('now'))
+                );
+                INSERT INTO media_items (entryId, id, media_type, title) VALUES ('legacy-m1', 100, 'movie', 'Old Movie');
+            `);
+            legacyDb.close();
+
+            const res = DatabaseService.restoreDatabase(legacyBackupFile);
+            expect(res.success).toBe(true);
+            expect(DatabaseService.getMediaById('legacy-m1').title).toBe('Old Movie');
+
+            // Verify TV insert works immediately after restoring legacy DB
+            const tvSaved = DatabaseService.insertMedia({
+                entryId: 'migrated-tv-1',
+                id: 1396,
+                media_type: 'tv',
+                title: 'Breaking Bad',
+                first_air_date: '2008-01-20',
+                number_of_seasons: 5,
+                number_of_episodes: 62,
+                watchStatus: 'watching',
+                genres: ['Drama', 'Crime'],
+                imdb_id: 'tt0903747',
+                userRating: 4.5
+            });
+            expect(tvSaved.watchStatus).toBe('watching');
+            expect(tvSaved.first_air_date).toBe('2008-01-20');
+            expect(tvSaved.number_of_seasons).toBe(5);
+            expect(tvSaved.number_of_episodes).toBe(62);
+            expect(tvSaved.imdb_id).toBe('tt0903747');
+
+            // Verify multiple TV rows with the same TMDB id can coexist (future-proof schema)
+            const tvSecondEntry = DatabaseService.insertMedia({
+                entryId: 'migrated-tv-2',
+                id: 1396,
+                media_type: 'tv',
+                title: 'Breaking Bad',
+                watchStatus: 'watched'
+            });
+            expect(tvSecondEntry.entryId).toBe('migrated-tv-2');
+            expect(DatabaseService.getAllMedia('tv')).toHaveLength(2);
+            expect(DatabaseService.getAllMedia('movie')).toHaveLength(1);
+
+            DatabaseService.syncMediaList([], false);
+        });
     });
 });

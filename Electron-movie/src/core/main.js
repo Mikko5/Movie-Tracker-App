@@ -363,6 +363,7 @@ ipcMain.handle('db:get-by-id', async (event, entryId) => {
 
 ipcMain.handle('db:add-movie', async (event, movie) => {
     try {
+        prefetchedStartupMedia = null;
         return DatabaseService.insertMedia(movie);
     } catch (err) {
         console.error('db:add-movie failed:', err);
@@ -370,8 +371,19 @@ ipcMain.handle('db:add-movie', async (event, movie) => {
     }
 });
 
+ipcMain.handle('db:add-media', async (event, item) => {
+    try {
+        prefetchedStartupMedia = null;
+        return DatabaseService.insertMedia(item);
+    } catch (err) {
+        console.error('db:add-media failed:', err);
+        return { error: err.message };
+    }
+});
+
 ipcMain.handle('db:update-movie', async (event, entryId, movie) => {
     try {
+        prefetchedStartupMedia = null;
         return DatabaseService.updateMedia(entryId, movie);
     } catch (err) {
         console.error('db:update-movie failed:', err);
@@ -379,11 +391,32 @@ ipcMain.handle('db:update-movie', async (event, entryId, movie) => {
     }
 });
 
+ipcMain.handle('db:update-media', async (event, entryId, item) => {
+    try {
+        prefetchedStartupMedia = null;
+        return DatabaseService.updateMedia(entryId, item);
+    } catch (err) {
+        console.error('db:update-media failed:', err);
+        return { error: err.message };
+    }
+});
+
 ipcMain.handle('db:delete-movie', async (event, entryId) => {
     try {
+        prefetchedStartupMedia = null;
         return DatabaseService.deleteMedia(entryId);
     } catch (err) {
         console.error('db:delete-movie failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:delete-media', async (event, entryId) => {
+    try {
+        prefetchedStartupMedia = null;
+        return DatabaseService.deleteMedia(entryId);
+    } catch (err) {
+        console.error('db:delete-media failed:', err);
         return { error: err.message };
     }
 });
@@ -655,7 +688,7 @@ ipcMain.handle('select-letterboxd-zip', async () => {
 
 ipcMain.handle('parse-letterboxd-zip', async (event, filePathOrBuffer) => {
     try {
-        const existingMovies = DatabaseService.getAllMedia();
+        const existingMovies = DatabaseService.getAllMedia('movie');
         const result = await parseLetterboxdZip(filePathOrBuffer, existingMovies);
         return {
             success: true,

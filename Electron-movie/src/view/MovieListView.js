@@ -1,8 +1,9 @@
 /**
- * MovieListView - Handles rendering of movie cards, filters, and search results
+ * MovieListView - Handles rendering of movie & TV show cards, filters, status pills, and search results.
  */
 
 import { MOVIE_LIST_IMAGE_BASE_URL, SEARCH_IMAGE_BASE_URL, PLACEHOLDER_BASE_URL } from '../model/MovieModel.js';
+import { TV_STATUS_LABELS } from '../model/TvShowModel.js';
 import { renderStarsHtml, createPosterImage, formatDateDMY } from './UIHelpers.js';
 
 // DOM element references
@@ -14,6 +15,7 @@ let filterYearSelect = null;
 let filterFormatSelect = null;
 let filterPanel = null;
 let sortSelect = null;
+let tvStatusPills = null;
 
 // Progressive viewport rendering state
 const INITIAL_RENDER_COUNT = 60;
@@ -23,8 +25,15 @@ let renderedCount = 0;
 let listObserver = null;
 let listSentinel = null;
 
+const STATUS_PILL_LABELS = {
+    all: 'All',
+    watching: 'Watching',
+    watched: 'Watched',
+    want_to_watch: 'Want to Watch'
+};
+
 /**
- * Initialize MovieListView with DOM elements
+ * Initialize MovieListView with DOM elements.
  * @param {Object} elements - Object containing DOM element references
  */
 export const initMovieListView = (elements) => {
@@ -36,14 +45,46 @@ export const initMovieListView = (elements) => {
     filterFormatSelect = elements.filterFormatSelect;
     filterPanel = elements.filterPanel;
     sortSelect = elements.sortSelect;
+    tvStatusPills = elements.tvStatusPills || null;
 };
 
 /**
- * Populates all filter dropdowns based on the current movie list.
- * @param {Array} watchedMovies - The array of watched movies
- * @param {Object} currentFilters - Current filter values
+ * Updates 1-click TV status pill active state and optional counts.
+ * @param {string} activeStatus
+ * @param {Object|null} statusCounts
  */
-export const renderFilters = (watchedMovies, currentFilters) => {
+export const renderStatusPills = (activeStatus = 'all', statusCounts = null) => {
+    if (!tvStatusPills) return;
+    const pills = tvStatusPills.querySelectorAll('.status-pill');
+    pills.forEach(pill => {
+        const statusKey = pill.dataset.status || 'all';
+        const isCurrent = statusKey === activeStatus;
+        pill.classList.toggle('active', isCurrent);
+        pill.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+
+        const baseLabel = STATUS_PILL_LABELS[statusKey] || statusKey;
+        if (statusCounts && typeof statusCounts[statusKey] === 'number') {
+            pill.textContent = '';
+            pill.appendChild(document.createTextNode(`${baseLabel} `));
+            const countSpan = document.createElement('span');
+            countSpan.className = 'status-pill-count';
+            countSpan.textContent = String(statusCounts[statusKey]);
+            pill.appendChild(countSpan);
+        } else {
+            pill.textContent = baseLabel;
+        }
+    });
+};
+
+/**
+ * Populates all filter dropdowns (and TV status pills) based on the current media list.
+ * @param {Array} mediaItems - The array of movies or TV shows
+ * @param {Object} currentFilters - Current filter values
+ * @param {Object} [options={}] - Optional mediaType and statusCounts
+ */
+export const renderFilters = (mediaItems, currentFilters, options = {}) => {
+    const { mediaType = 'movie', statusCounts = null } = options;
+
     if (filterPanel && filterPanel.style.display !== 'none') {
         filterPanel.style.display = 'block';
     }
@@ -53,62 +94,78 @@ export const renderFilters = (watchedMovies, currentFilters) => {
     const years = new Set();
     const formats = new Set();
 
-    watchedMovies.forEach(movie => {
-        if (movie.genres) {
-            movie.genres.forEach(genre => genres.add(genre));
+    mediaItems.forEach(item => {
+        if (item.genres) {
+            item.genres.forEach(genre => genres.add(genre));
         }
-        if (movie.director) {
-            directors.add(movie.director);
+        if (mediaType !== 'tv' && item.director) {
+            directors.add(item.director);
         }
-        if (movie.release_date) {
-            years.add(movie.release_date.substring(0, 4));
+        const dateStr = mediaType === 'tv'
+            ? (item.first_air_date || '')
+            : (item.release_date || '');
+        if (dateStr) {
+            years.add(dateStr.substring(0, 4));
         }
-        if (movie.format) {
-            formats.add(movie.format);
+        if (mediaType !== 'tv' && item.format) {
+            formats.add(item.format);
         }
     });
 
     // Populate Genre Filter
-    filterGenreSelect.innerHTML = '<option value="all">All Genres</option>';
-    Array.from(genres).sort().forEach(genre => {
-        const option = document.createElement('option');
-        option.value = genre;
-        option.textContent = genre;
-        filterGenreSelect.appendChild(option);
-    });
-    filterGenreSelect.value = currentFilters.genre;
+    if (filterGenreSelect) {
+        filterGenreSelect.innerHTML = '<option value="all">All Genres</option>';
+        Array.from(genres).sort().forEach(genre => {
+            const option = document.createElement('option');
+            option.value = genre;
+            option.textContent = genre;
+            filterGenreSelect.appendChild(option);
+        });
+        filterGenreSelect.value = currentFilters.genre || 'all';
+    }
 
-    // Populate Director Filter
-    filterDirectorSelect.innerHTML = '<option value="all">All Directors</option>';
-    Array.from(directors).sort().forEach(director => {
-        const option = document.createElement('option');
-        option.value = director;
-        option.textContent = director;
-        filterDirectorSelect.appendChild(option);
-    });
-    filterDirectorSelect.value = currentFilters.director;
+    // Populate Director Filter (Movies)
+    if (filterDirectorSelect && mediaType !== 'tv') {
+        filterDirectorSelect.innerHTML = '<option value="all">All Directors</option>';
+        Array.from(directors).sort().forEach(director => {
+            const option = document.createElement('option');
+            option.value = director;
+            option.textContent = director;
+            filterDirectorSelect.appendChild(option);
+        });
+        filterDirectorSelect.value = currentFilters.director || 'all';
+    }
 
     // Populate Year Filter
-    filterYearSelect.innerHTML = '<option value="all">All Years</option>';
-    Array.from(years)
-        .sort((a, b) => b - a)
-        .forEach(year => {
-            const option = document.createElement('option');
-            option.value = year;
-            option.textContent = year;
-            filterYearSelect.appendChild(option);
-        });
-    filterYearSelect.value = currentFilters.year;
+    if (filterYearSelect) {
+        filterYearSelect.innerHTML = '<option value="all">All Years</option>';
+        Array.from(years)
+            .sort((a, b) => b - a)
+            .forEach(year => {
+                const option = document.createElement('option');
+                option.value = year;
+                option.textContent = year;
+                filterYearSelect.appendChild(option);
+            });
+        filterYearSelect.value = currentFilters.year || 'all';
+    }
 
-    // Populate Format Filter
-    filterFormatSelect.innerHTML = '<option value="all">All Formats</option>';
-    Array.from(formats).sort().forEach(format => {
-        const option = document.createElement('option');
-        option.value = format;
-        option.textContent = format;
-        filterFormatSelect.appendChild(option);
-    });
-    filterFormatSelect.value = currentFilters.format;
+    // Populate Format Filter (Movies)
+    if (filterFormatSelect && mediaType !== 'tv') {
+        filterFormatSelect.innerHTML = '<option value="all">All Formats</option>';
+        Array.from(formats).sort().forEach(format => {
+            const option = document.createElement('option');
+            option.value = format;
+            option.textContent = format;
+            filterFormatSelect.appendChild(option);
+        });
+        filterFormatSelect.value = currentFilters.format || 'all';
+    }
+
+    // Update 1-click Status Pills (TV Shows)
+    if (mediaType === 'tv') {
+        renderStatusPills(currentFilters.status || 'all', statusCounts);
+    }
 };
 
 /**
@@ -121,33 +178,36 @@ const resolvePosterUrl = (poster) => {
 };
 
 /**
- * Builds a DocumentFragment containing movie cards for slice [startIndex, endIndex).
+ * Builds a DocumentFragment containing media cards for slice [startIndex, endIndex).
  */
-const buildMovieCardsFragment = (movies, startIndex, endIndex, starTemplateCache) => {
+const buildMovieCardsFragment = (items, startIndex, endIndex, starTemplateCache) => {
     const fragment = document.createDocumentFragment();
 
     for (let i = startIndex; i < endIndex; i++) {
-        const movie = movies[i];
-        const movieCard = document.createElement('li');
-        movieCard.classList.add('movie-card');
-        movieCard.dataset.entryId = movie.entryId;
+        const item = items[i];
+        const isTv = item.media_type === 'tv';
 
-        const watchDate = movie.watchDate ? formatDateDMY(movie.watchDate) : 'N/A';
-        const releaseYear = movie.release_date ? movie.release_date.substring(0, 4) : 'N/A';
+        const card = document.createElement('li');
+        card.classList.add('movie-card');
+        if (isTv) card.classList.add('tv-card');
+        card.dataset.entryId = item.entryId;
 
-        const customPosterUrl = resolvePosterUrl(movie.customPoster);
-        const originalPosterUrl = resolvePosterUrl(movie.poster_path);
-        const placeholderUrl = `${PLACEHOLDER_BASE_URL}/300x450/303030/dcdcdc?text=${encodeURIComponent(movie.title || '')}`;
+        const yearDateStr = isTv ? item.first_air_date : item.release_date;
+        const releaseYear = yearDateStr ? yearDateStr.substring(0, 4) : 'N/A';
+
+        const customPosterUrl = resolvePosterUrl(item.customPoster);
+        const originalPosterUrl = resolvePosterUrl(item.poster_path);
+        const placeholderUrl = `${PLACEHOLDER_BASE_URL}/300x450/303030/dcdcdc?text=${encodeURIComponent(item.title || '')}`;
 
         const posterUrls = [customPosterUrl, originalPosterUrl, placeholderUrl].filter(Boolean);
-        const img = createPosterImage(posterUrls, `Poster for ${movie.title || ''}`);
+        const img = createPosterImage(posterUrls, `Poster for ${item.title || ''}`);
 
         const infoDiv = document.createElement('div');
         infoDiv.className = 'movie-info';
 
         const titleEl = document.createElement('h3');
         titleEl.className = 'movie-card-title';
-        titleEl.textContent = movie.title || '';
+        titleEl.textContent = item.title || '';
 
         const yearEl = document.createElement('p');
         yearEl.className = 'movie-card-year';
@@ -156,35 +216,44 @@ const buildMovieCardsFragment = (movies, startIndex, endIndex, starTemplateCache
         const detailsDiv = document.createElement('div');
         detailsDiv.className = 'movie-card-details';
 
-        const dateSpan = document.createElement('span');
-        dateSpan.className = 'movie-card-date';
-        dateSpan.textContent = watchDate;
+        if (isTv) {
+            const statusKey = item.watchStatus || 'want_to_watch';
+            const badgeSpan = document.createElement('span');
+            badgeSpan.className = `status-badge status-badge--${statusKey}`;
+            badgeSpan.textContent = TV_STATUS_LABELS[statusKey] || statusKey;
+            detailsDiv.appendChild(badgeSpan);
+        } else {
+            const watchDate = item.watchDate ? formatDateDMY(item.watchDate) : 'N/A';
+            const dateSpan = document.createElement('span');
+            dateSpan.className = 'movie-card-date';
+            dateSpan.textContent = watchDate;
+            detailsDiv.appendChild(dateSpan);
+        }
 
         const ratingDiv = document.createElement('div');
         ratingDiv.className = 'rating-stars-card';
-        if (movie.userRating) {
-            let cachedStars = starTemplateCache.get(movie.userRating);
+        if (item.userRating && item.userRating > 0) {
+            let cachedStars = starTemplateCache.get(item.userRating);
             if (!cachedStars) {
                 const tpl = document.createElement('div');
-                tpl.innerHTML = renderStarsHtml(movie.userRating, true);
+                tpl.innerHTML = renderStarsHtml(item.userRating, true);
                 cachedStars = tpl;
-                starTemplateCache.set(movie.userRating, cachedStars);
+                starTemplateCache.set(item.userRating, cachedStars);
             }
             ratingDiv.append(...Array.from(cachedStars.childNodes, n => n.cloneNode(true)));
         } else {
             ratingDiv.style.height = '1.2rem';
         }
 
-        detailsDiv.appendChild(dateSpan);
         detailsDiv.appendChild(ratingDiv);
         infoDiv.appendChild(titleEl);
         infoDiv.appendChild(yearEl);
         infoDiv.appendChild(detailsDiv);
 
-        movieCard.appendChild(img);
-        movieCard.appendChild(infoDiv);
+        card.appendChild(img);
+        card.appendChild(infoDiv);
 
-        fragment.appendChild(movieCard);
+        fragment.appendChild(card);
     }
 
     return fragment;
@@ -205,15 +274,18 @@ const cleanupListObserver = () => {
 };
 
 /**
- * Renders the movies from the array to the DOM.
- * Uses viewport-first incremental rendering for large libraries (> 60 movies)
- * so initial app open paints in milliseconds while scrolling loads more seamlessly.
- * @param {Array} movies - Filtered and sorted movies array
+ * Renders the movies or TV shows from the array to the DOM.
+ * Uses viewport-first incremental rendering for large libraries (> 60 items).
+ * @param {Array} movies - Filtered and sorted media array
  * @param {Object} [options={}] - Render options
  * @param {boolean} [options.preserveScroll=false] - Whether to preserve current scroll position
+ * @param {string} [options.emptyMessage] - Empty state message
  */
 export const renderMovies = (movies, options = {}) => {
-    const { preserveScroll = false } = options;
+    const {
+        preserveScroll = false,
+        emptyMessage = 'No movies match the current filter/sort options.'
+    } = options;
     const prevScrollY = (preserveScroll && typeof window !== 'undefined')
         ? (window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0)
         : 0;
@@ -221,7 +293,6 @@ export const renderMovies = (movies, options = {}) => {
 
     cleanupListObserver();
 
-    // Prevent container height collapse during re-rendering
     if (movieList && preserveScroll && movieList.offsetHeight > 0) {
         movieList.style.minHeight = `${movieList.offsetHeight}px`;
     }
@@ -229,7 +300,12 @@ export const renderMovies = (movies, options = {}) => {
     if (movies.length === 0) {
         activeMoviesList = [];
         renderedCount = 0;
-        movieList.innerHTML = `<p style="text-align: center; color: #aaa;">No movies match the current filter/sort options.</p>`;
+        const p = document.createElement('p');
+        p.style.textAlign = 'center';
+        p.style.color = '#aaa';
+        p.textContent = emptyMessage;
+        movieList.innerHTML = '';
+        movieList.appendChild(p);
         if (movieList) movieList.style.minHeight = '';
         return;
     }
@@ -251,7 +327,6 @@ export const renderMovies = (movies, options = {}) => {
         movieList.appendChild(fragment);
     }
 
-    // Attach IntersectionObserver sentinel for seamless loading of remaining chunks
     if (supportsIncremental && renderedCount < movies.length) {
         listSentinel = document.createElement('li');
         listSentinel.className = 'movie-list-sentinel';
@@ -282,12 +357,10 @@ export const renderMovies = (movies, options = {}) => {
         listObserver.observe(listSentinel);
     }
 
-    // Reset minHeight lock
     if (movieList) {
         movieList.style.minHeight = '';
     }
 
-    // Restore scroll position
     if (preserveScroll && prevScrollY > 0 && typeof window !== 'undefined' && window.scrollTo) {
         window.scrollTo({ top: prevScrollY, behavior: 'instant' });
         if (typeof requestAnimationFrame === 'function') {
@@ -299,54 +372,64 @@ export const renderMovies = (movies, options = {}) => {
 };
 
 /**
- * Renders search results to the DOM.
- * @param {Array} results The array of movie results from the API.
- * @param {string} searchValue Current search input value
+ * Renders adapted search results (movies or TV shows) to the DOM.
+ * Shows an "Edit" button when `item.existingEntryId` is present.
+ * @param {Array} results - Adapted or raw search result items
+ * @param {string} searchValue - Current search input value
  */
 export const renderSearchResults = (results, searchValue = '') => {
     searchResultsContainer.innerHTML = '';
     if (results.length === 0 && searchValue.trim() !== '') {
-        searchResultsContainer.innerHTML = `<p style="text-align: center; color: #aaa;">No results found. Try a different title.</p>`;
+        searchResultsContainer.innerHTML = '<p style="text-align: center; color: #aaa;">No results found. Try a different title.</p>';
         return;
     }
 
-    results.forEach(movie => {
+    results.forEach(item => {
         const resultItem = document.createElement('li');
         resultItem.classList.add('search-result-item');
-        const placeholderUrl = `${PLACEHOLDER_BASE_URL}/92x138/303030/dcdcdc?text=${encodeURIComponent(movie.title || '')}`;
-        const posterUrls = movie.poster_path
-            ? [`${SEARCH_IMAGE_BASE_URL}${movie.poster_path}`, placeholderUrl]
+
+        const title = item.title || item.name || '';
+        const dateStr = item.date || item.release_date || item.first_air_date || '';
+        const placeholderUrl = `${PLACEHOLDER_BASE_URL}/92x138/303030/dcdcdc?text=${encodeURIComponent(title)}`;
+        const posterUrls = item.poster_path
+            ? [`${SEARCH_IMAGE_BASE_URL}${item.poster_path}`, placeholderUrl]
             : [placeholderUrl];
 
-        const img = createPosterImage(posterUrls, `Poster for ${movie.title || ''}`);
+        const img = createPosterImage(posterUrls, `Poster for ${title}`);
 
         const resultInfo = document.createElement('div');
         resultInfo.className = 'result-info';
 
         const titleEl = document.createElement('h4');
-        titleEl.textContent = movie.title || '';
+        titleEl.textContent = title;
 
         const yearEl = document.createElement('p');
-        yearEl.textContent = movie.release_date ? movie.release_date.substring(0, 4) : 'N/A';
+        yearEl.textContent = dateStr ? dateStr.substring(0, 4) : 'N/A';
 
         resultInfo.appendChild(titleEl);
         resultInfo.appendChild(yearEl);
 
-        const addBtn = document.createElement('button');
-        addBtn.className = 'add-btn';
-        addBtn.dataset.tmdbId = String(movie.id);
-        addBtn.textContent = 'Add';
+        const actionBtn = document.createElement('button');
+        actionBtn.dataset.tmdbId = String(item.id);
+        if (item.existingEntryId) {
+            actionBtn.className = 'edit-existing-btn';
+            actionBtn.dataset.existingEntryId = String(item.existingEntryId);
+            actionBtn.textContent = 'Edit';
+        } else {
+            actionBtn.className = 'add-btn';
+            actionBtn.textContent = 'Add';
+        }
 
         resultItem.appendChild(img);
         resultItem.appendChild(resultInfo);
-        resultItem.appendChild(addBtn);
+        resultItem.appendChild(actionBtn);
 
         searchResultsContainer.appendChild(resultItem);
     });
 };
 
 /**
- * Clears the search results container
+ * Clears the search results container.
  */
 export const clearSearchResults = () => {
     if (searchResultsContainer) {

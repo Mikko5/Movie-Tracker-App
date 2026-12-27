@@ -1,13 +1,11 @@
 /**
- * SearchController - Handles search functionality and TMDB movie selection
+ * SearchController - Media-agnostic search overlay controller delegating
+ * search, normalization, duplicate detection, and detail fetching to the active controller.
  */
 
-import * as ApiService from '../model/ApiService.js';
-import * as MovieModel from '../model/MovieModel.js';
 import * as MovieListView from '../view/MovieListView.js';
-import * as ModalView from '../view/ModalView.js';
 import * as ModalManager from './ModalManager.js';
-import { showMessage, debounce } from '../view/UIHelpers.js';
+import { debounce } from '../view/UIHelpers.js';
 
 // DOM element references
 let searchInput = null;
@@ -16,9 +14,10 @@ let searchResultsContainer = null;
 let searchOverlay = null;
 let openSearchBtn = null;
 let closeSearchBtn = null;
+let activeControllerProvider = null;
 
 /**
- * Initialize SearchController with DOM elements
+ * Initialize SearchController with DOM elements.
  * @param {Object} elements - Object containing DOM element references
  */
 export const initSearchController = (elements) => {
@@ -31,16 +30,43 @@ export const initSearchController = (elements) => {
 };
 
 /**
- * Sets up all search event listeners
- * @param {Function} onMovieSelected - Callback when a movie is selected to add
+ * Updates the search input placeholder to match the active media tab.
  */
-export const setupSearchListeners = (onMovieSelected) => {
+export const syncPlaceholder = () => {
+    if (!searchInput || !activeControllerProvider) return;
+    const controller = activeControllerProvider();
+    if (controller && typeof controller.getSearchPlaceholder === 'function') {
+        searchInput.placeholder = controller.getSearchPlaceholder();
+    }
+};
+
+/**
+ * Sets up all search event listeners.
+ * @param {Function} getActiveController - Provider returning the currently active BaseMediaController
+ */
+export const setupSearchListeners = (getActiveController) => {
+    activeControllerProvider = getActiveController;
+    syncPlaceholder();
+
     // Debounced search handler
     const debouncedSearch = debounce(async (query) => {
+        const controller = activeControllerProvider ? activeControllerProvider() : null;
+        if (!controller) return;
+
         if (query.length > 2) {
-            const results = await ApiService.searchMoviesByTitle(query, showMessage);
-            if (results) {
-                MovieListView.renderSearchResults(results, query);
+            const rawResults = await controller.searchItems(query);
+            if (rawResults) {
+                const adaptedResults = rawResults
+                    .map(raw => controller.normalizeSearchResult(raw))
+                    .filter(Boolean)
+                    .map(item => {
+                        const existing = controller.findExistingEntryForSearch(item.id);
+                        return {
+                            ...item,
+                            existingEntryId: existing ? existing.entryId : null
+                        };
+                    });
+                MovieListView.renderSearchResults(adaptedResults, query);
             }
         } else {
             MovieListView.renderSearchResults([], '');
@@ -66,8 +92,9 @@ export const setupSearchListeners = (onMovieSelected) => {
     // Open search overlay
     if (openSearchBtn) {
         openSearchBtn.addEventListener('click', () => {
+            syncPlaceholder();
             ModalManager.push('search');
-            searchInput.focus();
+            if (searchInput) searchInput.focus();
         });
     }
 
@@ -75,42 +102,48 @@ export const setupSearchListeners = (onMovieSelected) => {
     if (closeSearchBtn) {
         closeSearchBtn.addEventListener('click', () => {
             ModalManager.pop();
-            searchInput.value = '';
-            MovieListView.renderSearchResults([], '');
+            clearSearch();
         });
     }
 
     // Search results click (event delegation)
     if (searchResultsContainer) {
         searchResultsContainer.addEventListener('click', async (event) => {
-            const clickedButton = event.target.closest('.add-btn');
-            if (clickedButton) {
-                clickedButton.disabled = true;
-                clickedButton.textContent = 'Adding...';
+            const clickedButton = event.target.closest('.add-btn, .edit-existing-btn');
+            if (!clickedButton) return;
 
-                const tmdbId = parseInt(clickedButton.dataset.tmdbId);
-                const movieData = await ApiService.getMovieDetails(tmdbId, showMessage);
+            const controller = activeControllerProvider ? activeControllerProvider() : null;
+            if (!controller) return;
 
-                if (movieData) {
-                    // Close the search overlay
-                    ModalManager.pop();
-                    searchInput.value = '';
-                    MovieListView.renderSearchResults([], '');
+            // Existing TV show -> open existing entry in Edit mode instead of duplicating
+            const existingEntryId = clickedButton.dataset.existingEntryId;
+            if (existingEntryId) {
+                ModalManager.pop();
+                clearSearch();
+                controller.openEditByEntryId(existingEntryId);
+                return;
+            }
 
-                    // Notify that a movie was selected
-                    onMovieSelected(movieData);
-                } else {
-                    // Re-enable button if getting details failed
-                    clickedButton.disabled = false;
-                    clickedButton.textContent = 'Add';
-                }
+            clickedButton.disabled = true;
+            clickedButton.textContent = 'Adding...';
+
+            const tmdbId = parseInt(clickedButton.dataset.tmdbId, 10);
+            const itemData = await controller.fetchItemDetails(tmdbId);
+
+            if (itemData) {
+                ModalManager.pop();
+                clearSearch();
+                controller.onItemSelected(itemData);
+            } else {
+                clickedButton.disabled = false;
+                clickedButton.textContent = 'Add';
             }
         });
     }
 };
 
 /**
- * Clears the search state
+ * Clears the search input and results list.
  */
 export const clearSearch = () => {
     if (searchInput) {

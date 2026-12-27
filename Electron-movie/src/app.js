@@ -1,25 +1,26 @@
 /**
- * App Entry Point - Initializes all MVC components
+ * App Entry Point - Bootstraps MVC layers through the AppController Facade.
  */
 
-import * as MovieModel from './model/MovieModel.js';
-import * as ApiService from './model/ApiService.js';
 import * as UIHelpers from './view/UIHelpers.js';
 import * as MovieListView from './view/MovieListView.js';
 import * as ModalView from './view/ModalView.js';
 import * as PosterGridView from './view/PosterGridView.js';
-import * as MovieController from './controller/MovieController.js';
+import * as AppController from './controller/AppController.js';
 import * as SearchController from './controller/SearchController.js';
 import * as FilterController from './controller/FilterController.js';
 import * as LetterboxdController from './controller/LetterboxdController.js';
 import * as ModalManager from './controller/ModalManager.js';
 
 /**
- * Gets all DOM element references
+ * Gets all DOM element references.
  * @returns {Object} Object containing all DOM element references
  */
 const getDOMElements = () => {
     return {
+        // Navigation tabs
+        mediaTabButtons: Array.from(document.querySelectorAll('.media-tab-btn')),
+
         // Message boxes
         messageBox: document.getElementById('message-box'),
         detailsModalMessageBox: document.getElementById('modal-message-box'),
@@ -31,7 +32,7 @@ const getDOMElements = () => {
         ratingOptions: document.getElementById('rating-options'),
         ratingTrigger: document.getElementById('rating-trigger'),
 
-        // Movie list
+        // Media list
         movieList: document.getElementById('movie-list'),
 
         // Search
@@ -42,14 +43,18 @@ const getDOMElements = () => {
         openSearchBtn: document.getElementById('open-search-btn'),
         closeSearchBtn: document.getElementById('close-search-btn'),
 
-        // Filters
+        // Filters & TV Status Pills
+        tvStatusPills: document.getElementById('tv-status-pills'),
         filterToggleBtn: document.getElementById('filter-toggle-btn'),
         filterPanel: document.getElementById('filter-panel'),
         sortSelect: document.getElementById('sort-select'),
         filterGenreSelect: document.getElementById('filter-genre-select'),
         filterDirectorSelect: document.getElementById('filter-director-select'),
+        filterDirectorGroup: document.getElementById('filter-director-group'),
         filterYearSelect: document.getElementById('filter-year-select'),
+        filterYearLabel: document.getElementById('filter-year-label'),
         filterFormatSelect: document.getElementById('filter-format-select'),
+        filterFormatGroup: document.getElementById('filter-format-group'),
         resetFiltersBtn: document.getElementById('reset-filters-btn'),
 
         // Details modal
@@ -59,6 +64,7 @@ const getDOMElements = () => {
         detailsCloseBtn: document.querySelector('.add-close-btn'),
         saveBtn: document.getElementById('save-btn'),
         cancelBtn: document.getElementById('cancel-btn'),
+        tvStatusInput: document.getElementById('tv-status-input'),
         watchDateInput: document.getElementById('watch-date-input'),
         todayBtn: document.getElementById('today-btn'),
         rewatchCheckbox: document.getElementById('rewatch-checkbox'),
@@ -80,6 +86,12 @@ const getDOMElements = () => {
         infoFormatP: document.getElementById('info-format-p'),
         infocomment: document.getElementById('info-comment'),
         infocommentP: document.getElementById('info-comment-p'),
+        infoTvStatus: document.getElementById('info-tv-status'),
+        infoFirstAirDate: document.getElementById('info-first-air-date'),
+        infoSeasons: document.getElementById('info-seasons'),
+        infoEpisodes: document.getElementById('info-episodes'),
+        infoTvRating: document.getElementById('info-tv-rating'),
+        infoTvRatingP: document.getElementById('info-tv-rating-p'),
         editBtn: document.getElementById('edit-btn'),
         deleteBtn: document.getElementById('delete-btn'),
         imdbBtn: document.getElementById('imdb-btn'),
@@ -88,6 +100,7 @@ const getDOMElements = () => {
 
         // Delete confirmation modal
         deleteConfirmModal: document.getElementById('delete-confirm-modal'),
+        deleteConfirmMessage: document.getElementById('delete-confirm-message'),
         confirmDeleteBtn: document.getElementById('confirm-delete-btn'),
         cancelDeleteBtn: document.getElementById('cancel-delete-btn'),
 
@@ -148,29 +161,28 @@ const getDOMElements = () => {
     };
 };
 
-
 /**
- * Initializes the application
+ * Initializes the application through AppController (Facade).
  */
 const initApp = async () => {
     const elements = getDOMElements();
 
-    // Initialize all modules with DOM elements
+    // Initialize views and controllers
     UIHelpers.initUIHelpers(elements);
     MovieListView.initMovieListView(elements);
     ModalView.initModalView(elements);
     PosterGridView.initPosterGridView(elements, () => ModalManager.pop());
-    MovieController.initMovieController(elements);
+    AppController.initAppController(elements);
     SearchController.initSearchController(elements);
     FilterController.initFilterController(elements);
     LetterboxdController.initLetterboxdController(elements);
 
     // Setup event listeners
-    MovieController.setupEventListeners();
+    AppController.setupEventListeners();
     LetterboxdController.setupEventListeners();
 
-    // Load and paint the primary movie grid immediately
-    await MovieController.loadApp();
+    // Load all media and paint active tab immediately
+    await AppController.loadApp();
     await LetterboxdController.loadLetterboxdState();
     LetterboxdController.startBackgroundEnrichment();
 };

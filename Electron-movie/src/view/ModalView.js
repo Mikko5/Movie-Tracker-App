@@ -1,13 +1,15 @@
 /**
- * ModalView - Handles all modal rendering and display logic
+ * ModalView - Handles all modal rendering and display logic for Movies and TV Shows.
  */
 
-import { renderStarsHtml, selectRating } from './UIHelpers.js';
+import { renderStarsHtml, selectRating, formatDateDMY } from './UIHelpers.js';
+import { TV_STATUS_LABELS } from '../model/TvShowModel.js';
 
 // DOM element references
 let detailsModal = null;
 let detailsModalTitle = null;
 let saveBtn = null;
+let tvStatusInput = null;
 let watchDateInput = null;
 let rewatchCheckbox = null;
 let commentInput = null;
@@ -26,23 +28,31 @@ let infoFormat = null;
 let infoFormatP = null;
 let infocomment = null;
 let infocommentP = null;
+let infoTvStatus = null;
+let infoFirstAirDate = null;
+let infoSeasons = null;
+let infoEpisodes = null;
+let infoTvRating = null;
+let infoTvRatingP = null;
 let imdbBtn = null;
 let letterboxdBtn = null;
 let letterboxdReviewBtn = null;
 
 let deleteConfirmModal = null;
+let deleteConfirmMessage = null;
 let settingsModal = null;
 let backupModal = null;
 let searchOverlay = null;
 
 /**
- * Initialize ModalView with DOM elements
+ * Initialize ModalView with DOM elements.
  * @param {Object} elements - Object containing DOM element references
  */
 export const initModalView = (elements) => {
     detailsModal = elements.detailsModal;
     detailsModalTitle = elements.detailsModalTitle;
     saveBtn = elements.saveBtn;
+    tvStatusInput = elements.tvStatusInput || null;
     watchDateInput = elements.watchDateInput;
     rewatchCheckbox = elements.rewatchCheckbox;
     commentInput = elements.commentInput;
@@ -61,59 +71,98 @@ export const initModalView = (elements) => {
     infoFormatP = elements.infoFormatP;
     infocomment = elements.infocomment;
     infocommentP = elements.infocommentP;
+    infoTvStatus = elements.infoTvStatus || null;
+    infoFirstAirDate = elements.infoFirstAirDate || null;
+    infoSeasons = elements.infoSeasons || null;
+    infoEpisodes = elements.infoEpisodes || null;
+    infoTvRating = elements.infoTvRating || null;
+    infoTvRatingP = elements.infoTvRatingP || null;
     imdbBtn = elements.imdbBtn;
     letterboxdBtn = elements.letterboxdBtn;
     letterboxdReviewBtn = elements.letterboxdReviewBtn;
 
     deleteConfirmModal = elements.deleteConfirmModal;
+    deleteConfirmMessage = elements.deleteConfirmMessage || null;
     settingsModal = elements.settingsModal;
     backupModal = elements.backupModal;
     searchOverlay = elements.searchOverlay;
 };
 
 /**
- * Opens the details modal for adding or editing a movie.
- * @param {Object} movie The movie object to add or edit.
- * @param {string} [entryId=null] The unique ID of the movie entry if editing.
- * @param {Array} watchedMovies - All watched movies for finding existing movie data
- * @returns {Object} The movie to add
+ * Shows elements matching the active media scope ('movie' or 'tv') inside a modal and hides the other scope.
+ * @param {HTMLElement|null} container
+ * @param {boolean} isTv
  */
-export const openDetailsModal = (movie, entryId, watchedMovies) => {
-    detailsModalMessageBox.style.display = 'none';
+const applyMediaScope = (container, isTv) => {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    const targetScope = isTv ? 'tv' : 'movie';
+    const scopedElements = container.querySelectorAll('[data-media-scope]');
+    scopedElements.forEach(el => {
+        el.style.display = el.dataset.mediaScope === targetScope ? '' : 'none';
+    });
+};
+
+/**
+ * Opens the details modal for adding or editing a movie or TV show.
+ * @param {Object} item The movie or TV show object to add or edit.
+ * @param {string|null} [entryId=null] The unique ID of the entry if editing.
+ * @param {Array} itemsList - Existing items list for finding saved entry data
+ * @returns {Object} The item being added/edited
+ */
+export const openDetailsModal = (item, entryId, itemsList) => {
+    const isTv = Boolean(item && item.media_type === 'tv');
+    if (detailsModalMessageBox) {
+        detailsModalMessageBox.style.display = 'none';
+    }
+
+    applyMediaScope(detailsModal, isTv);
 
     if (entryId !== null) { // Edit mode
-        detailsModalTitle.textContent = `Edit details for: ${movie.title}`;
+        detailsModalTitle.textContent = `Edit details for: ${item.title}`;
         saveBtn.textContent = 'Save Changes';
 
-        const movieToEdit = watchedMovies.find(m => m.entryId === entryId);
-        if (movieToEdit) {
-            const rating = movieToEdit.userRating || "0";
-            const stars = rating > 0
-                ? `<div class="rating-stars-card">${renderStarsHtml(rating, true)}</div> <span>(${rating})</span>`
+        const itemToEdit = Array.isArray(itemsList)
+            ? itemsList.find(m => m.entryId === entryId)
+            : item;
+
+        if (itemToEdit) {
+            const rating = itemToEdit.userRating || '0';
+            const stars = Number(rating) > 0
+                ? `<div class="rating-stars-card">${renderStarsHtml(Number(rating), true)}</div> <span>(${rating})</span>`
                 : 'Select a rating...';
             selectRating(rating.toString(), stars);
 
-            watchDateInput.value = movieToEdit.watchDate || '';
-            rewatchCheckbox.checked = movieToEdit.isRewatch || false;
-            commentInput.value = movieToEdit.comment || '';
-            formatInput.value = movieToEdit.format || '';
-            customPosterInput.value = movieToEdit.customPoster || '';
+            if (isTv) {
+                if (tvStatusInput) {
+                    tvStatusInput.value = itemToEdit.watchStatus || 'watching';
+                }
+            } else {
+                if (watchDateInput) watchDateInput.value = itemToEdit.watchDate || '';
+                if (rewatchCheckbox) rewatchCheckbox.checked = itemToEdit.isRewatch || false;
+                if (commentInput) commentInput.value = itemToEdit.comment || '';
+                if (formatInput) formatInput.value = itemToEdit.format || '';
+            }
+            if (customPosterInput) customPosterInput.value = itemToEdit.customPoster || '';
         }
     } else { // Add mode
-        detailsModalTitle.textContent = `Add details for: ${movie.title}`;
+        detailsModalTitle.textContent = `Add details for: ${item.title}`;
         saveBtn.textContent = 'Add to List';
 
-        selectRating("0", 'Select a rating...');
+        selectRating('0', 'Select a rating...');
 
-        watchDateInput.value = new Date().toISOString().split('T')[0];
-        rewatchCheckbox.checked = false;
-        commentInput.value = "";
-        formatInput.value = "";
-        customPosterInput.value = '';
+        if (isTv) {
+            if (tvStatusInput) tvStatusInput.value = 'watching';
+        } else {
+            if (watchDateInput) watchDateInput.value = new Date().toISOString().split('T')[0];
+            if (rewatchCheckbox) rewatchCheckbox.checked = false;
+            if (commentInput) commentInput.value = '';
+            if (formatInput) formatInput.value = '';
+        }
+        if (customPosterInput) customPosterInput.value = '';
     }
 
     detailsModal.style.display = 'block';
-    return movie;
+    return item;
 };
 
 /**
@@ -126,57 +175,121 @@ export const closeDetailsModal = () => {
 };
 
 /**
- * Opens the modal to view movie details.
- * @param {Object} movie The movie object to display.
+ * Opens the modal to view movie or TV show details.
+ * @param {Object} item The movie or TV show object to display.
  */
-export const openInfoModal = (movie) => {
-    infoTitle.textContent = movie.title;
-    infoDirector.textContent = movie.director || 'N/A';
-    infoGenres.textContent = movie.genres && movie.genres.length > 0 ? movie.genres.join(', ') : 'N/A';
-    infoRuntime.textContent = movie.runtime ? `${movie.runtime} min` : 'N/A';
-    infoDate.textContent = movie.watchDate || 'N/A';
-    infoRewatch.textContent = movie.isRewatch ? 'Yes' : 'No';
+export const openInfoModal = (item) => {
+    const isTv = Boolean(item && item.media_type === 'tv');
+    applyMediaScope(infoModal, isTv);
 
-    // Set up external links
-    imdbBtn.onclick = () => {
-        window.electronAPI.send('open-external-link', `https://www.imdb.com/title/${movie.imdb_id}`);
-    };
-    letterboxdBtn.onclick = () => {
-        window.electronAPI.send('open-external-link', getLetterboxdMovieUrl(movie));
-    };
+    infoTitle.textContent = item.title;
+    infoGenres.textContent = item.genres && item.genres.length > 0 ? item.genres.join(', ') : 'N/A';
 
-    if (letterboxdReviewBtn) {
-        if (movie.letterboxdUrl) {
-            letterboxdReviewBtn.style.display = 'inline-block';
-            letterboxdReviewBtn.onclick = () => {
-                window.electronAPI.send('open-external-link', movie.letterboxdUrl);
-            };
-        } else {
+    if (isTv) {
+        if (infoTvStatus) {
+            const statusKey = item.watchStatus || 'want_to_watch';
+            infoTvStatus.textContent = '';
+            const badge = document.createElement('span');
+            badge.className = `status-badge status-badge--${statusKey}`;
+            badge.textContent = TV_STATUS_LABELS[statusKey] || 'N/A';
+            infoTvStatus.appendChild(badge);
+        }
+        if (infoFirstAirDate) {
+            infoFirstAirDate.textContent = item.first_air_date ? formatDateDMY(item.first_air_date) : 'N/A';
+        }
+        if (infoSeasons) {
+            infoSeasons.textContent = item.number_of_seasons !== null && item.number_of_seasons !== undefined
+                ? String(item.number_of_seasons)
+                : 'N/A';
+        }
+        if (infoEpisodes) {
+            infoEpisodes.textContent = item.number_of_episodes !== null && item.number_of_episodes !== undefined
+                ? String(item.number_of_episodes)
+                : 'N/A';
+        }
+        if (infoTvRating && infoTvRatingP) {
+            if (item.userRating && item.userRating > 0) {
+                infoTvRating.innerHTML = `<div class="rating-stars-card">${renderStarsHtml(item.userRating, true)}</div> <span class="info-rating-number">(${item.userRating})</span>`;
+                infoTvRatingP.style.display = '';
+            } else {
+                infoTvRating.innerHTML = '';
+                infoTvRatingP.style.display = 'none';
+            }
+        }
+
+        // IMDb link only for TV shows (hidden if TMDB has no imdb_id for this show)
+        if (imdbBtn) {
+            if (item.imdb_id) {
+                imdbBtn.style.display = 'inline-block';
+                imdbBtn.onclick = () => {
+                    window.electronAPI.send('open-external-link', `https://www.imdb.com/title/${item.imdb_id}`);
+                };
+            } else {
+                imdbBtn.style.display = 'none';
+                imdbBtn.onclick = null;
+            }
+        }
+        if (letterboxdBtn) {
+            letterboxdBtn.style.display = 'none';
+            letterboxdBtn.onclick = null;
+        }
+        if (letterboxdReviewBtn) {
             letterboxdReviewBtn.style.display = 'none';
             letterboxdReviewBtn.onclick = null;
         }
-    }
-
-    // Show or hide Watched On and Comments based on data
-    if (movie.format) {
-        infoFormat.textContent = movie.format;
-        infoFormatP.style.display = 'block';
+        if (infoFormatP) infoFormatP.style.display = 'none';
+        if (infocommentP) infocommentP.style.display = 'none';
     } else {
-        infoFormatP.style.display = 'none';
-    }
+        infoDirector.textContent = item.director || 'N/A';
+        infoRuntime.textContent = item.runtime ? `${item.runtime} min` : 'N/A';
+        infoDate.textContent = item.watchDate || 'N/A';
+        infoRewatch.textContent = item.isRewatch ? 'Yes' : 'No';
 
-    if (movie.comment) {
-        infocomment.textContent = movie.comment;
-        infocommentP.style.display = 'block';
-    } else {
-        infocommentP.style.display = 'none';
+        if (imdbBtn) {
+            imdbBtn.style.display = '';
+            imdbBtn.onclick = () => {
+                window.electronAPI.send('open-external-link', `https://www.imdb.com/title/${item.imdb_id}`);
+            };
+        }
+        if (letterboxdBtn) {
+            letterboxdBtn.style.display = '';
+            letterboxdBtn.onclick = () => {
+                window.electronAPI.send('open-external-link', getLetterboxdMovieUrl(item));
+            };
+        }
+
+        if (letterboxdReviewBtn) {
+            if (item.letterboxdUrl) {
+                letterboxdReviewBtn.style.display = 'inline-block';
+                letterboxdReviewBtn.onclick = () => {
+                    window.electronAPI.send('open-external-link', item.letterboxdUrl);
+                };
+            } else {
+                letterboxdReviewBtn.style.display = 'none';
+                letterboxdReviewBtn.onclick = null;
+            }
+        }
+
+        if (item.format) {
+            infoFormat.textContent = item.format;
+            infoFormatP.style.display = 'block';
+        } else {
+            infoFormatP.style.display = 'none';
+        }
+
+        if (item.comment) {
+            infocomment.textContent = item.comment;
+            infocommentP.style.display = 'block';
+        } else {
+            infocommentP.style.display = 'none';
+        }
     }
 
     infoModal.style.display = 'block';
 };
 
 /**
- * Closes the movie info modal.
+ * Closes the media info modal.
  */
 export const closeInfoModal = () => {
     if (infoModal) {
@@ -185,16 +298,20 @@ export const closeInfoModal = () => {
 };
 
 /**
- * Shows the delete confirmation modal
+ * Shows the delete confirmation modal with optional media-specific message.
+ * @param {string|null} [message=null]
  */
-export const showDeleteConfirmModal = () => {
+export const showDeleteConfirmModal = (message = null) => {
+    if (deleteConfirmMessage && message) {
+        deleteConfirmMessage.textContent = message;
+    }
     if (deleteConfirmModal) {
         deleteConfirmModal.style.display = 'block';
     }
 };
 
 /**
- * Hides the delete confirmation modal
+ * Hides the delete confirmation modal.
  */
 export const hideDeleteConfirmModal = () => {
     if (deleteConfirmModal) {
@@ -202,45 +319,30 @@ export const hideDeleteConfirmModal = () => {
     }
 };
 
-/**
- * Shows the settings modal
- */
 export const showSettingsModal = () => {
     if (settingsModal) {
         settingsModal.style.display = 'block';
     }
 };
 
-/**
- * Hides the settings modal
- */
 export const hideSettingsModal = () => {
     if (settingsModal) {
         settingsModal.style.display = 'none';
     }
 };
 
-/**
- * Shows the backup & storage manager modal
- */
 export const showBackupModal = () => {
     if (backupModal) {
         backupModal.style.display = 'block';
     }
 };
 
-/**
- * Hides the backup & storage manager modal
- */
 export const hideBackupModal = () => {
     if (backupModal) {
         backupModal.style.display = 'none';
     }
 };
 
-/**
- * Shows the search overlay
- */
 export const showSearchOverlay = () => {
     if (searchOverlay) {
         searchOverlay.classList.remove('search-overlay-hidden');
@@ -248,9 +350,6 @@ export const showSearchOverlay = () => {
     }
 };
 
-/**
- * Hides the search overlay
- */
 export const hideSearchOverlay = () => {
     if (searchOverlay) {
         searchOverlay.classList.remove('search-overlay-visible');
@@ -258,73 +357,47 @@ export const hideSearchOverlay = () => {
     }
 };
 
-/**
- * Checks if search overlay is visible
- * @returns {boolean}
- */
 export const isSearchOverlayVisible = () => {
     return searchOverlay && searchOverlay.classList.contains('search-overlay-visible');
 };
 
-/**
- * Checks if details modal is visible
- * @returns {boolean}
- */
 export const isDetailsModalVisible = () => {
     return detailsModal && detailsModal.style.display === 'block';
 };
 
-/**
- * Checks if info modal is visible
- * @returns {boolean}
- */
 export const isInfoModalVisible = () => {
     return infoModal && infoModal.style.display === 'block';
 };
 
-/**
- * Checks if delete confirm modal is visible
- * @returns {boolean}
- */
 export const isDeleteConfirmModalVisible = () => {
     return deleteConfirmModal && deleteConfirmModal.style.display === 'block';
 };
 
-/**
- * Checks if settings modal is visible
- * @returns {boolean}
- */
 export const isSettingsModalVisible = () => {
     return settingsModal && settingsModal.style.display === 'block';
 };
 
-/**
- * Checks if backup modal is visible
- * @returns {boolean}
- */
 export const isBackupModalVisible = () => {
     return backupModal && backupModal.style.display === 'block';
 };
 
 /**
- * Gets form data from the details modal
+ * Gets form data from the details modal (supports both Movies and TV Shows).
  * @returns {Object} Form data
  */
 export const getDetailsFormData = () => {
+    const ratingEl = document.getElementById('rating-value');
     return {
-        userRating: parseFloat(document.getElementById('rating-value').value),
-        watchDate: watchDateInput.value,
-        isRewatch: rewatchCheckbox.checked,
-        comment: commentInput.value.trim(),
-        format: formatInput.value.trim(),
-        customPoster: customPosterInput.value.trim()
+        userRating: ratingEl ? parseFloat(ratingEl.value) : 0,
+        watchDate: watchDateInput ? watchDateInput.value : '',
+        isRewatch: rewatchCheckbox ? rewatchCheckbox.checked : false,
+        comment: commentInput ? commentInput.value.trim() : '',
+        format: formatInput ? formatInput.value.trim() : '',
+        customPoster: customPosterInput ? customPosterInput.value.trim() : '',
+        watchStatus: tvStatusInput ? tvStatusInput.value : ''
     };
 };
 
-/**
- * Sets the custom poster input value
- * @param {string} value - The poster path
- */
 export const setCustomPosterInput = (value) => {
     if (customPosterInput) {
         customPosterInput.value = value;
@@ -333,8 +406,7 @@ export const setCustomPosterInput = (value) => {
 
 /**
  * Resolves the official Letterboxd movie page URL using TMDb / IMDb redirect routes.
- * Handles duplicate movie titles and year disambiguation automatically.
- * @param {Object} movie 
+ * @param {Object} movie
  * @returns {string} Letterboxd URL
  */
 export const getLetterboxdMovieUrl = (movie) => {
@@ -354,4 +426,3 @@ export const getLetterboxdMovieUrl = (movie) => {
     }
     return `https://letterboxd.com/search/films/${encodeURIComponent(movie.title || '')}/`;
 };
-

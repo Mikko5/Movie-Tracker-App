@@ -1,0 +1,251 @@
+const { chromium } = require('playwright');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const assert = require('assert');
+const DatabaseService = require('../../src/core/DatabaseService');
+
+async function runTests() {
+    console.log('\n==============================================================');
+    console.log('RUNNING PLAYWRIGHT TV SHOWS FULL END-TO-END TESTS');
+    console.log('==============================================================\n');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'movie-tracker-tv-e2e-'));
+    const dataDir = path.join(tmpDir, 'data');
+    const userDataDir = path.join(tmpDir, 'userData');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.mkdirSync(userDataDir, { recursive: true });
+
+    DatabaseService.init({
+        isDev: true,
+        userDataPath: userDataDir,
+        dataDir
+    });
+
+    // Seed 1 movie so we can verify complete tab & DB isolation
+    DatabaseService.insertMedia({
+        entryId: 'e2e-movie-1',
+        id: 27205,
+        media_type: 'movie',
+        title: 'Inception',
+        release_date: '2010-07-16',
+        poster_path: '/inception.jpg',
+        director: 'Christopher Nolan',
+        genres: ['Action', 'Sci-Fi'],
+        runtime: 148,
+        imdb_id: 'tt1375666',
+        userRating: 5,
+        watchDate: '2026-01-15'
+    });
+
+    let browser;
+    const launchArgs = ['--allow-file-access-from-files'];
+    try {
+        browser = await chromium.launch({ headless: true, args: launchArgs });
+    } catch (_) {
+        try {
+            browser = await chromium.launch({ headless: true, channel: 'msedge', args: launchArgs });
+        } catch (_) {
+            browser = await chromium.launch({ headless: true, channel: 'chrome', args: launchArgs });
+        }
+    }
+
+    try {
+        const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+        const page = await context.newPage();
+
+        const consoleErrors = [];
+        page.on('pageerror', err => consoleErrors.push(err.message));
+
+        const openedExternalLinks = [];
+
+        // Mock TMDB proxy endpoints for TV search, details, and posters
+        await page.route('https://tmdb-proxy.movie-feed.workers.dev/**', async (route) => {
+            const url = route.request().url();
+            if (url.includes('/search/tv')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        results: [
+                            { id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20', poster_path: '/bb.jpg' },
+                            { id: 95396, name: 'Severance', first_air_date: '2022-02-18', poster_path: '/sev.jpg' }
+                        ]
+                    })
+                });
+            }
+            if (url.includes('/tv/1396/images')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        posters: [{ file_path: '/bb-alt-poster.jpg' }]
+                    })
+                });
+            }
+            if (url.includes('/tv/1396')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        id: 1396,
+                        name: 'Breaking Bad',
+                        poster_path: '/bb.jpg',
+                        first_air_date: '2008-01-20',
+                        genres: [{ id: 18, name: 'Drama' }, { id: 80, name: 'Crime' }],
+                        number_of_seasons: 5,
+                        number_of_episodes: 62,
+                        external_ids: { imdb_id: 'tt0903747' }
+                    })
+                });
+            }
+            return route.fulfill({ status: 404, body: '{}' });
+        });
+
+        await page.exposeFunction('__nodeInvoke', async (channel, ...args) => {
+            if (channel === 'db:get-all' || channel === 'read-json') return DatabaseService.getAllMedia(args[0]);
+            if (channel === 'db:add-media' || channel === 'db:add-movie') return DatabaseService.insertMedia(args[0]);
+            if (channel === 'db:update-media' || channel === 'db:update-movie') return DatabaseService.updateMedia(args[0], args[1]);
+            if (channel === 'db:delete-media' || channel === 'db:delete-movie') return DatabaseService.deleteMedia(args[0]);
+            if (channel === 'get-backup-settings') return DatabaseService.getBackupSettings();
+            if (channel === 'get-letterboxd-settings') return { username: '' };
+            if (channel === 'get-app-settings') return {};
+            if (channel === 'set-app-settings') return { success: true };
+            if (channel === 'get-api-key') return null;
+            if (channel === 'is-dev') return true;
+            if (channel === 'is-packaged') return false;
+            if (channel === 'get-app-version') return '1.0.0';
+            return { success: true };
+        });
+
+        await page.exposeFunction('__nodeSend', (channel, url) => {
+            if (channel === 'open-external-link') openedExternalLinks.push(url);
+        });
+
+        await page.addInitScript(() => {
+            window.electronAPI = {
+                invoke: (channel, ...args) => window.__nodeInvoke(channel, ...args),
+                send: (channel, ...args) => window.__nodeSend(channel, ...args),
+                onJsonUpdated: () => {},
+                onBackupStatus: () => {},
+                onUpdaterStatus: () => {}
+            };
+        });
+
+        const htmlPath = 'file:///' + path.resolve(__dirname, '../../src/view/templates/movielist.html').replace(/\\/g, '/');
+        await page.goto(htmlPath);
+        await page.waitForSelector('.movie-card', { state: 'visible' });
+
+        // 1. Movies tab renders initial seeded movie; TV status pills are hidden
+        assert.strictEqual(await page.locator('.movie-card').count(), 1);
+        assert.strictEqual(await page.locator('#tv-status-pills').isVisible(), false);
+        console.log('✅ TEST 1 PASS: Movies tab renders seeded movie and hides TV status pills');
+
+        // 2. Switch to TV Shows tab
+        await page.click('.media-tab-btn[data-tab="tv"]');
+        await page.waitForSelector('#tv-status-pills', { state: 'visible' });
+        const emptyText = await page.textContent('#movie-list');
+        assert.ok(emptyText.includes('No TV shows'), `Expected empty TV copy, got "${emptyText}"`);
+        console.log('✅ TEST 2 PASS: Switching to TV Shows tab reveals status pills and TV empty state');
+
+        // 3. Search TV show and add with status "Want to Watch" and NO rating
+        await page.click('#open-search-btn');
+        await page.waitForSelector('#search-overlay.search-overlay-visible', { state: 'visible' });
+        const placeholder = await page.getAttribute('#search-input', 'placeholder');
+        assert.strictEqual(placeholder, 'Search for a TV show title...');
+
+        await page.fill('#search-input', 'Breaking');
+        await page.waitForSelector('.search-result-item .add-btn', { state: 'visible' });
+        await page.click('.search-result-item .add-btn[data-tmdb-id="1396"]');
+        await page.waitForSelector('#movie-details-modal', { state: 'visible' });
+
+        // Verify movie-only form inputs are hidden and TV status is visible
+        assert.strictEqual(await page.locator('#tv-status-input').isVisible(), true);
+        assert.strictEqual(await page.locator('#watch-date-input').isVisible(), false);
+        assert.strictEqual(await page.locator('#comment-input').isVisible(), false);
+
+        await page.selectOption('#tv-status-input', 'want_to_watch');
+        await page.click('#save-btn');
+        await page.waitForSelector('.movie-card.tv-card', { state: 'visible' });
+
+        assert.strictEqual(await page.textContent('.movie-card.tv-card .movie-card-year'), '2008');
+        assert.strictEqual(await page.textContent('.movie-card.tv-card .status-badge'), 'Want to Watch');
+        assert.strictEqual(await page.locator('.movie-card.tv-card .rating-star-card').count(), 0);
+        assert.strictEqual(DatabaseService.getAllMedia('tv').length, 1);
+        assert.strictEqual(DatabaseService.getAllMedia('movie').length, 1);
+        console.log('✅ TEST 3 PASS: TV show added with Want to Watch & no rating, isolated from movies in SQLite');
+
+        // 4. Search the same show again -> button reads "Edit" and opens existing entry
+        await page.click('#open-search-btn');
+        await page.fill('#search-input', 'Breaking');
+        await page.waitForSelector('.search-result-item .edit-existing-btn', { state: 'visible' });
+        assert.strictEqual(await page.textContent('.search-result-item .edit-existing-btn'), 'Edit');
+
+        await page.click('.search-result-item .edit-existing-btn');
+        await page.waitForSelector('#movie-details-modal', { state: 'visible' });
+
+        // Update status to Watched, set rating 5, and pick custom poster via Fetch Poster
+        await page.selectOption('#tv-status-input', 'watched');
+        await page.click('#rating-trigger');
+        await page.click('#rating-options .custom-option[data-value="5"]');
+        await page.click('#show-poster-btn');
+        await page.waitForSelector('#poster-modal .poster-item', { state: 'visible' });
+        await page.click('#poster-modal .poster-item');
+        assert.strictEqual(await page.inputValue('#custom-poster-input'), '/bb-alt-poster.jpg');
+
+        await page.click('#save-btn');
+        await page.waitForSelector('#movie-details-modal', { state: 'hidden' });
+
+        assert.strictEqual(await page.textContent('.movie-card.tv-card .status-badge'), 'Watched');
+        assert.strictEqual(await page.locator('.movie-card.tv-card .rating-star-card.filled').count(), 5);
+        assert.strictEqual(DatabaseService.getAllMedia('tv').length, 1);
+        console.log('✅ TEST 4 PASS: Duplicate TV search opened Edit mode, updated status/rating/poster with no duplicate');
+
+        // 5. Open Info modal -> verify Status, First Air Date, Genres, Seasons, Episodes, IMDb only (Letterboxd hidden)
+        await page.click('.movie-card.tv-card');
+        await page.waitForSelector('#movie-info-modal', { state: 'visible' });
+
+        assert.strictEqual(await page.textContent('#info-tv-status'), 'Watched');
+        assert.strictEqual(await page.textContent('#info-first-air-date'), '20-01-2008');
+        assert.strictEqual(await page.textContent('#info-genres'), 'Drama, Crime');
+        assert.strictEqual(await page.textContent('#info-seasons'), '5');
+        assert.strictEqual(await page.textContent('#info-episodes'), '62');
+        assert.strictEqual(await page.locator('#imdb-btn').isVisible(), true);
+        assert.strictEqual(await page.locator('#letterboxd-btn').isVisible(), false);
+        assert.strictEqual(await page.locator('#info-director').isVisible(), false);
+
+        await page.click('#imdb-btn');
+        assert.strictEqual(openedExternalLinks[0], 'https://www.imdb.com/title/tt0903747');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
+        console.log('✅ TEST 5 PASS: TV Info modal renders all TV metadata and IMDb-only link');
+
+        // 6. Test 1-click Status pills filtering
+        await page.click('.status-pill[data-status="watching"]');
+        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 0);
+        await page.click('.status-pill[data-status="watched"]');
+        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 1);
+        console.log('✅ TEST 6 PASS: 1-click Status pills filter TV shows live');
+
+        // 7. Switch back to Movies tab -> Inception intact and Movies controls restored
+        await page.click('.media-tab-btn[data-tab="movie"]');
+        assert.strictEqual(await page.locator('#tv-status-pills').isVisible(), false);
+        assert.strictEqual(await page.locator('.movie-card').count(), 1);
+        assert.strictEqual(await page.textContent('.movie-card .movie-card-title'), 'Inception');
+        assert.strictEqual(consoleErrors.length, 0, `Unexpected renderer page errors: ${consoleErrors.join('; ')}`);
+        console.log('✅ TEST 7 PASS: Movies tab remains completely intact with zero renderer errors');
+
+        console.log('\n==============================================================');
+        console.log('ALL PLAYWRIGHT TV SHOWS E2E TESTS PASSED');
+        console.log('==============================================================\n');
+    } finally {
+        await browser.close();
+        DatabaseService.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+}
+
+runTests().catch(err => {
+    console.error('TV Shows E2E test failed:', err);
+    process.exit(1);
+});

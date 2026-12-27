@@ -5,7 +5,12 @@
 // Mock dependencies
 jest.mock('../../src/view/UIHelpers.js', () => ({
     renderStarsHtml: jest.fn().mockReturnValue('<span>★★★★★</span>'),
-    selectRating: jest.fn()
+    selectRating: jest.fn(),
+    formatDateDMY: jest.fn((dateStr) => {
+        if (!dateStr) return 'N/A';
+        const [y, m, d] = dateStr.split('T')[0].split('-');
+        return `${d}-${m}-${y}`;
+    })
 }));
 
 import * as ModalView from '../../src/view/ModalView.js';
@@ -382,6 +387,78 @@ describe('ModalView', () => {
         test('sets the custom poster input value', () => {
             ModalView.setCustomPosterInput('/new-poster.jpg');
             expect(customPosterInput.value).toBe('/new-poster.jpg');
+        });
+    });
+
+    describe('TV Show Modal Rendering', () => {
+        test('openInfoModal renders TV metadata (status, first air date, seasons, episodes, IMDb only) and hides Letterboxd', () => {
+            const infoTvStatus = document.createElement('p');
+            const infoFirstAirDate = document.createElement('p');
+            const infoSeasons = document.createElement('p');
+            const infoEpisodes = document.createElement('p');
+            const infoTvRating = document.createElement('div');
+            const infoTvRatingP = document.createElement('div');
+
+            ModalView.initModalView({
+                detailsModal,
+                detailsModalTitle,
+                saveBtn,
+                watchDateInput,
+                rewatchCheckbox,
+                commentInput,
+                formatInput,
+                customPosterInput,
+                detailsModalMessageBox,
+                infoModal,
+                infoTitle,
+                infoDirector,
+                infoGenres,
+                infoRuntime,
+                infoDate,
+                infoRewatch,
+                infoFormat,
+                infoFormatP,
+                infocomment,
+                infocommentP,
+                infoTvStatus,
+                infoFirstAirDate,
+                infoSeasons,
+                infoEpisodes,
+                infoTvRating,
+                infoTvRatingP,
+                imdbBtn,
+                letterboxdBtn,
+                letterboxdReviewBtn,
+                deleteConfirmModal,
+                settingsModal,
+                backupModal,
+                searchOverlay
+            });
+
+            ModalView.openInfoModal({
+                media_type: 'tv',
+                title: 'Breaking Bad',
+                watchStatus: 'watched',
+                first_air_date: '2008-01-20',
+                genres: ['Drama', 'Crime'],
+                number_of_seasons: 5,
+                number_of_episodes: 62,
+                userRating: 5,
+                imdb_id: 'tt0903747'
+            });
+
+            expect(infoTitle.textContent).toBe('Breaking Bad');
+            expect(infoTvStatus.textContent).toBe('Watched');
+            expect(infoFirstAirDate.textContent).toBe('20-01-2008');
+            expect(infoSeasons.textContent).toBe('5');
+            expect(infoEpisodes.textContent).toBe('62');
+            expect(infoGenres.textContent).toBe('Drama, Crime');
+            expect(imdbBtn.style.display).toBe('inline-block');
+            expect(letterboxdBtn.style.display).toBe('none');
+            expect(letterboxdReviewBtn.style.display).toBe('none');
+
+            imdbBtn.onclick();
+            expect(window.electronAPI.send).toHaveBeenCalledWith('open-external-link', 'https://www.imdb.com/title/tt0903747');
         });
     });
 });

@@ -371,4 +371,87 @@ describe('ApiService', () => {
             expect(result).toBeNull();
         });
     });
+
+    describe('TV Show Endpoints & 403 Proxy Fallback', () => {
+        test('searchTvShowsByTitle calls /search/tv and returns results', async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: () => Promise.resolve({ results: [{ id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20' }] })
+            });
+
+            const result = await ApiService.searchTvShowsByTitle('Breaking Bad', mockShowMessage);
+            expect(result).toHaveLength(1);
+            expect(global.fetch).toHaveBeenCalledWith(
+                'https://tmdb-proxy.movie-feed.workers.dev/3/search/tv?query=Breaking%20Bad',
+                expect.any(Object)
+            );
+        });
+
+        test('getTvShowDetails fetches /tv/{id}?append_to_response=external_ids and adapts response', async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: () => Promise.resolve({
+                    id: 1396,
+                    name: 'Breaking Bad',
+                    poster_path: '/bb.jpg',
+                    first_air_date: '2008-01-20',
+                    genres: [{ id: 18, name: 'Drama' }],
+                    number_of_seasons: 5,
+                    number_of_episodes: 62,
+                    external_ids: { imdb_id: 'tt0903747' }
+                })
+            });
+
+            const details = await ApiService.getTvShowDetails(1396, mockShowMessage);
+            expect(global.fetch).toHaveBeenCalledWith(
+                'https://tmdb-proxy.movie-feed.workers.dev/3/tv/1396?append_to_response=external_ids',
+                expect.any(Object)
+            );
+            expect(details).toMatchObject({
+                id: 1396,
+                media_type: 'tv',
+                title: 'Breaking Bad',
+                first_air_date: '2008-01-20',
+                genres: ['Drama'],
+                number_of_seasons: 5,
+                number_of_episodes: 62,
+                imdb_id: 'tt0903747'
+            });
+        });
+
+        test('getAllPosters supports mediaType="tv"', async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: () => Promise.resolve({ posters: [{ file_path: '/tv-p1.jpg' }] })
+            });
+
+            const posters = await ApiService.getAllPosters(1396, mockShowMessage, 'tv');
+            expect(posters).toEqual(['/tv-p1.jpg']);
+            expect(global.fetch).toHaveBeenCalledWith(
+                expect.stringContaining('/tv/1396/images'),
+                expect.any(Object)
+            );
+        });
+
+        test('falls back to direct TMDB when proxy returns 403 and local token is set', async () => {
+            const spyWarn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const v4Token = 'eyJhbGciOiJIUzI1NiJ9.' + 'a'.repeat(100);
+            ApiService.setApiKey(v4Token);
+
+            global.fetch
+                .mockResolvedValueOnce({ ok: false, status: 403, json: () => Promise.resolve({ error: 'Endpoint not permitted by proxy' }) })
+                .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ results: [{ id: 1396, name: 'Breaking Bad' }] }) });
+
+            const results = await ApiService.searchTvShowsByTitle('Breaking Bad', mockShowMessage);
+            expect(results).toEqual([{ id: 1396, name: 'Breaking Bad' }]);
+            expect(global.fetch).toHaveBeenNthCalledWith(
+                2,
+                'https://api.themoviedb.org/3/search/tv?query=Breaking%20Bad',
+                expect.objectContaining({
+                    headers: expect.objectContaining({ Authorization: `Bearer ${v4Token}` })
+                })
+            );
+            spyWarn.mockRestore();
+        });
+    });
 });

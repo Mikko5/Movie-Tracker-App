@@ -59,7 +59,7 @@ class DatabaseService {
     }
 
     /**
-     * Sets up the database schema and indexes.
+     * Sets up the database schema, runs additive migrations, and creates indexes.
      */
     _createSchema() {
         this.db.exec(`
@@ -71,13 +71,17 @@ class DatabaseService {
                 poster_path TEXT,
                 customPoster TEXT,
                 release_date TEXT,
+                first_air_date TEXT,
                 runtime INTEGER,
+                number_of_seasons INTEGER,
+                number_of_episodes INTEGER,
                 genres TEXT,
                 imdb_id TEXT,
                 director TEXT,
                 score REAL,
                 userRating REAL,
                 watchDate TEXT,
+                watchStatus TEXT,
                 format TEXT,
                 comment TEXT,
                 isRewatch INTEGER DEFAULT 0,
@@ -91,6 +95,31 @@ class DatabaseService {
             CREATE INDEX IF NOT EXISTS idx_watch_date ON media_items(watchDate);
             CREATE INDEX IF NOT EXISTS idx_title ON media_items(title);
         `);
+
+        this._migrateSchema();
+    }
+
+    /**
+     * Safely adds any missing columns/indexes to existing databases (and restored backups).
+     */
+    _migrateSchema() {
+        const columns = this.db.prepare('PRAGMA table_info(media_items)').all();
+        const existingNames = new Set(columns.map(col => col.name));
+
+        const migrations = [
+            { name: 'first_air_date', sql: 'ALTER TABLE media_items ADD COLUMN first_air_date TEXT' },
+            { name: 'number_of_seasons', sql: 'ALTER TABLE media_items ADD COLUMN number_of_seasons INTEGER' },
+            { name: 'number_of_episodes', sql: 'ALTER TABLE media_items ADD COLUMN number_of_episodes INTEGER' },
+            { name: 'watchStatus', sql: 'ALTER TABLE media_items ADD COLUMN watchStatus TEXT' }
+        ];
+
+        for (const migration of migrations) {
+            if (!existingNames.has(migration.name)) {
+                this.db.exec(migration.sql);
+            }
+        }
+
+        this.db.exec('CREATE INDEX IF NOT EXISTS idx_watch_status ON media_items(watchStatus);');
     }
 
     /**
@@ -170,13 +199,21 @@ class DatabaseService {
         const posterPath = item.poster_path ? String(item.poster_path) : null;
         const customPoster = item.customPoster ? String(item.customPoster) : null;
         const releaseDate = item.release_date ? String(item.release_date) : null;
+        const firstAirDate = item.first_air_date ? String(item.first_air_date) : null;
         const runtime = item.runtime !== undefined && item.runtime !== null ? parseInt(item.runtime, 10) : null;
+        const numberOfSeasons = item.number_of_seasons !== undefined && item.number_of_seasons !== null && item.number_of_seasons !== ''
+            ? parseInt(item.number_of_seasons, 10)
+            : null;
+        const numberOfEpisodes = item.number_of_episodes !== undefined && item.number_of_episodes !== null && item.number_of_episodes !== ''
+            ? parseInt(item.number_of_episodes, 10)
+            : null;
         const genres = JSON.stringify(Array.isArray(item.genres) ? item.genres : []);
         const imdbId = item.imdb_id ? String(item.imdb_id) : null;
         const director = item.director ? String(item.director) : null;
         const score = item.score !== undefined && item.score !== null ? parseFloat(item.score) : null;
         const userRating = item.userRating !== undefined && item.userRating !== null ? parseFloat(item.userRating) : 0;
         const watchDate = item.watchDate ? String(item.watchDate) : '';
+        const watchStatus = item.watchStatus ? String(item.watchStatus) : null;
         const format = item.format ? String(item.format) : '';
         const comment = item.comment ? String(item.comment) : '';
         const isRewatch = item.isRewatch ? 1 : 0;
@@ -192,13 +229,17 @@ class DatabaseService {
             poster_path: posterPath,
             customPoster,
             release_date: releaseDate,
+            first_air_date: firstAirDate,
             runtime,
+            number_of_seasons: Number.isNaN(numberOfSeasons) ? null : numberOfSeasons,
+            number_of_episodes: Number.isNaN(numberOfEpisodes) ? null : numberOfEpisodes,
             genres,
             imdb_id: imdbId,
             director,
             score,
             userRating,
             watchDate,
+            watchStatus,
             format,
             comment,
             isRewatch,
@@ -228,13 +269,17 @@ class DatabaseService {
             poster_path: row.poster_path,
             customPoster: row.customPoster || '',
             release_date: row.release_date || '',
+            first_air_date: row.first_air_date || '',
             runtime: row.runtime || 0,
+            number_of_seasons: row.number_of_seasons !== null && row.number_of_seasons !== undefined ? row.number_of_seasons : null,
+            number_of_episodes: row.number_of_episodes !== null && row.number_of_episodes !== undefined ? row.number_of_episodes : null,
             genres: parsedGenres,
             imdb_id: row.imdb_id || '',
             director: row.director || '',
             score: row.score || 0,
             userRating: row.userRating !== null && row.userRating !== undefined ? row.userRating : 0,
             watchDate: row.watchDate || '',
+            watchStatus: row.watchStatus || null,
             format: row.format || '',
             comment: row.comment || '',
             isRewatch: Boolean(row.isRewatch),
@@ -284,13 +329,13 @@ class DatabaseService {
         const stmt = this.db.prepare(`
             INSERT OR REPLACE INTO media_items (
                 entryId, id, media_type, title, poster_path, customPoster,
-                release_date, runtime, genres, imdb_id, director,
-                score, userRating, watchDate, format, comment,
+                release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
+                genres, imdb_id, director, score, userRating, watchDate, watchStatus, format, comment,
                 isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
-                @release_date, @runtime, @genres, @imdb_id, @director,
-                @score, @userRating, @watchDate, @format, @comment,
+                @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
+                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @format, @comment,
                 @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
@@ -314,13 +359,17 @@ class DatabaseService {
                 poster_path = @poster_path,
                 customPoster = @customPoster,
                 release_date = @release_date,
+                first_air_date = @first_air_date,
                 runtime = @runtime,
+                number_of_seasons = @number_of_seasons,
+                number_of_episodes = @number_of_episodes,
                 genres = @genres,
                 imdb_id = @imdb_id,
                 director = @director,
                 score = @score,
                 userRating = @userRating,
                 watchDate = @watchDate,
+                watchStatus = @watchStatus,
                 format = @format,
                 comment = @comment,
                 isRewatch = @isRewatch,
@@ -356,13 +405,13 @@ class DatabaseService {
         const stmt = this.db.prepare(`
             INSERT OR REPLACE INTO media_items (
                 entryId, id, media_type, title, poster_path, customPoster,
-                release_date, runtime, genres, imdb_id, director,
-                score, userRating, watchDate, format, comment,
+                release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
+                genres, imdb_id, director, score, userRating, watchDate, watchStatus, format, comment,
                 isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
-                @release_date, @runtime, @genres, @imdb_id, @director,
-                @score, @userRating, @watchDate, @format, @comment,
+                @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
+                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @format, @comment,
                 @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
@@ -423,13 +472,13 @@ class DatabaseService {
             const insertStmt = this.db.prepare(`
                 INSERT OR REPLACE INTO media_items (
                     entryId, id, media_type, title, poster_path, customPoster,
-                    release_date, runtime, genres, imdb_id, director,
-                    score, userRating, watchDate, format, comment,
+                    release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
+                    genres, imdb_id, director, score, userRating, watchDate, watchStatus, format, comment,
                     isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
                 ) VALUES (
                     @entryId, @id, @media_type, @title, @poster_path, @customPoster,
-                    @release_date, @runtime, @genres, @imdb_id, @director,
-                    @score, @userRating, @watchDate, @format, @comment,
+                    @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
+                    @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @format, @comment,
                     @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
                 )
             `);
@@ -852,10 +901,11 @@ class DatabaseService {
             // Copy validated backup file over active DB
             fs.copyFileSync(sourceBackupFile, this.dbPath);
 
-            // Re-open DB
+            // Re-open DB and ensure additive schema migrations apply to older backups
             this.db = new Database(this.dbPath);
             this.db.pragma('journal_mode = WAL');
             this.db.pragma('foreign_keys = ON');
+            this._migrateSchema();
 
             return { success: true };
         } catch (err) {

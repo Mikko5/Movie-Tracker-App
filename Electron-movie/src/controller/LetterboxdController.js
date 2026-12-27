@@ -96,7 +96,7 @@ export const startBackgroundEnrichment = async () => {
     if (isEnriching) return;
     
     const watched = MovieModel.getWatchedMovies();
-    const pending = watched.filter(m => !m.id && !m.poster_path && !attemptedEnrichmentIds.has(m.entryId));
+    const pending = watched.filter(m => m.media_type !== 'tv' && !m.id && !m.poster_path && !attemptedEnrichmentIds.has(m.entryId));
     if (pending.length === 0) return;
 
     isEnriching = true;

@@ -305,4 +305,44 @@ describe('MovieListView', () => {
             expect(searchResultsContainer.innerHTML).toBe('');
         });
     });
+
+    describe('TV Show Rendering', () => {
+        test('renders TV show card with first air year, status badge, and hides stars when unrated', () => {
+            const shows = [{
+                entryId: 'tv-1',
+                id: 1396,
+                media_type: 'tv',
+                title: 'Breaking Bad',
+                first_air_date: '2008-01-20',
+                watchStatus: 'watching',
+                userRating: 0,
+                poster_path: '/bb.jpg'
+            }];
+
+            MovieListView.renderMovies(shows, { emptyMessage: 'No TV shows.' });
+
+            const card = movieListContainer.querySelector('.movie-card.tv-card');
+            expect(card).not.toBeNull();
+            expect(card.querySelector('.movie-card-year').textContent).toBe('2008');
+            const badge = card.querySelector('.status-badge.status-badge--watching');
+            expect(badge).not.toBeNull();
+            expect(badge.textContent).toBe('Watching');
+            expect(card.querySelector('.rating-stars-card').children.length).toBe(0);
+        });
+
+        test('renders Edit button in search results when existingEntryId is set', () => {
+            MovieListView.renderSearchResults([
+                { id: 1396, title: 'Breaking Bad', date: '2008-01-20', poster_path: '/bb.jpg', existingEntryId: 'tv-1' },
+                { id: 60059, title: 'Better Call Saul', date: '2015-02-08', poster_path: null, existingEntryId: null }
+            ], 'Break');
+
+            const editBtn = searchResultsContainer.querySelector('.edit-existing-btn');
+            const addBtn = searchResultsContainer.querySelector('.add-btn');
+            expect(editBtn).not.toBeNull();
+            expect(editBtn.textContent).toBe('Edit');
+            expect(editBtn.dataset.existingEntryId).toBe('tv-1');
+            expect(addBtn).not.toBeNull();
+            expect(addBtn.textContent).toBe('Add');
+        });
+    });
 });

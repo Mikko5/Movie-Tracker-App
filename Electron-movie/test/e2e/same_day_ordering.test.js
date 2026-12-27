@@ -144,7 +144,9 @@ async function runTests() {
                 return { success: true };
             }
             if (channel === 'db:bulk-add') return DatabaseService.bulkInsertMedia(args[0]);
-            if (channel === 'db:update-movie') return DatabaseService.updateMedia(args[0], args[1]);
+            if (channel === 'db:add-media' || channel === 'db:add-movie') return DatabaseService.insertMedia(args[0]);
+            if (channel === 'db:update-media' || channel === 'db:update-movie') return DatabaseService.updateMedia(args[0], args[1]);
+            if (channel === 'db:delete-media' || channel === 'db:delete-movie') return DatabaseService.deleteMedia(args[0]);
             if (channel === 'fetch-letterboxd-rss') {
                 const parsed = parseLetterboxdRSS(MOCK_RSS_XML);
                 return { success: true, newMovies: getNewMovies(parsed, args[1]) };

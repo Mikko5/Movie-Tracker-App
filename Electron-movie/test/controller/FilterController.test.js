@@ -1,255 +1,211 @@
 /**
- * Tests for FilterController - Sort and filter event handling
+ * Tests for FilterController - Media-agnostic sort, filter panel, and TV status pills
  */
-
-// Mock the model before importing
-jest.mock('../../src/model/MovieModel.js', () => ({
-    setCurrentSort: jest.fn(),
-    setCurrentFilterGenre: jest.fn(),
-    setCurrentFilterDirector: jest.fn(),
-    setCurrentFilterYear: jest.fn(),
-    setCurrentFilterFormat: jest.fn(),
-    getCurrentSort: jest.fn().mockReturnValue('date-desc'),
-    getCurrentFilterGenre: jest.fn().mockReturnValue('all'),
-    getCurrentFilterDirector: jest.fn().mockReturnValue('all'),
-    getCurrentFilterYear: jest.fn().mockReturnValue('all'),
-    getCurrentFilterFormat: jest.fn().mockReturnValue('all'),
-    getWatchedMovies: jest.fn().mockReturnValue([]),
-    resetFilters: jest.fn()
-}));
 
 jest.mock('../../src/view/MovieListView.js', () => ({
     renderFilters: jest.fn()
 }));
 
 import * as FilterController from '../../src/controller/FilterController.js';
-import * as MovieModel from '../../src/model/MovieModel.js';
 import * as MovieListView from '../../src/view/MovieListView.js';
+import { MovieModel } from '../../src/model/MovieModel.js';
+import { TvShowModel } from '../../src/model/TvShowModel.js';
 
 describe('FilterController', () => {
     let sortSelect;
     let genreSelect;
     let directorSelect;
+    let directorGroup;
     let yearSelect;
+    let yearLabel;
     let formatSelect;
+    let formatGroup;
+    let filterToggleBtn;
+    let filterPanel;
     let resetBtn;
+    let tvStatusPills;
     let mockRefreshCallback;
+    let activeController;
 
-    // Helper to add options to a select element
-    const addOptions = (select, options) => {
-        options.forEach(value => {
-            const option = document.createElement('option');
-            option.value = value;
-            option.textContent = value;
-            select.appendChild(option);
+    const createSelect = (id, options) => {
+        const select = document.createElement('select');
+        select.id = id;
+        options.forEach(v => {
+            const opt = document.createElement('option');
+            opt.value = v;
+            opt.textContent = v;
+            select.appendChild(opt);
         });
+        return select;
     };
 
     beforeEach(() => {
         jest.clearAllMocks();
+        document.body.innerHTML = '';
 
-        // Create DOM elements
-        sortSelect = document.createElement('select');
-        sortSelect.id = 'sort-select';
-        addOptions(sortSelect, ['date-desc', 'date-asc', 'title-asc', 'title-desc', 'rating-desc', 'rating-asc']);
+        sortSelect = createSelect('sort-select', []);
+        genreSelect = createSelect('filter-genre-select', ['all', 'Action', 'Drama']);
+        directorSelect = createSelect('filter-director-select', ['all', 'Christopher Nolan']);
+        directorGroup = document.createElement('div');
+        directorGroup.appendChild(directorSelect);
 
-        genreSelect = document.createElement('select');
-        genreSelect.id = 'filter-genre-select';
-        addOptions(genreSelect, ['all', 'Action', 'Comedy', 'Drama']);
+        yearLabel = document.createElement('label');
+        yearSelect = createSelect('filter-year-select', ['all', '2023', '2022']);
 
-        directorSelect = document.createElement('select');
-        directorSelect.id = 'filter-director-select';
-        addOptions(directorSelect, ['all', 'Christopher Nolan', 'Steven Spielberg']);
+        formatSelect = createSelect('filter-format-select', ['all', 'Blu-ray', '4K']);
+        formatGroup = document.createElement('div');
+        formatGroup.appendChild(formatSelect);
 
-        yearSelect = document.createElement('select');
-        yearSelect.id = 'filter-year-select';
-        addOptions(yearSelect, ['all', '2023', '2022', '2021']);
-
-        formatSelect = document.createElement('select');
-        formatSelect.id = 'filter-format-select';
-        addOptions(formatSelect, ['all', 'Blu-ray', '4K', 'Streaming']);
-
+        filterToggleBtn = document.createElement('button');
+        filterPanel = document.createElement('div');
         resetBtn = document.createElement('button');
-        resetBtn.id = 'reset-filters-btn';
 
-        document.body.appendChild(sortSelect);
-        document.body.appendChild(genreSelect);
-        document.body.appendChild(directorSelect);
-        document.body.appendChild(yearSelect);
-        document.body.appendChild(formatSelect);
-        document.body.appendChild(resetBtn);
+        tvStatusPills = document.createElement('div');
+        tvStatusPills.innerHTML = `
+            <button class="status-pill active" data-status="all">All</button>
+            <button class="status-pill" data-status="watching">Watching</button>
+            <button class="status-pill" data-status="watched">Watched</button>
+            <button class="status-pill" data-status="want_to_watch">Want to Watch</button>
+        `;
+
+        document.body.append(sortSelect, genreSelect, directorGroup, yearLabel, yearSelect, formatGroup, filterToggleBtn, filterPanel, resetBtn, tvStatusPills);
+
+        const movieModel = new MovieModel();
+        activeController = {
+            mediaType: 'movie',
+            model: movieModel,
+            getSortOptions: () => [
+                { value: 'date-desc', label: 'Watch Date (Newest First)' },
+                { value: 'rating-desc', label: 'Rating (Highest First)' }
+            ],
+            getFilterConfig: () => ({
+                showDirector: true,
+                showFormat: true,
+                showStatusPills: false,
+                yearLabel: 'Release Year:'
+            })
+        };
 
         mockRefreshCallback = jest.fn();
 
-        // Initialize the controller
         FilterController.initFilterController({
+            filterToggleBtn,
+            filterPanel,
             sortSelect,
             filterGenreSelect: genreSelect,
             filterDirectorSelect: directorSelect,
+            filterDirectorGroup: directorGroup,
             filterYearSelect: yearSelect,
+            filterYearLabel: yearLabel,
             filterFormatSelect: formatSelect,
-            resetFiltersBtn: resetBtn
+            filterFormatGroup: formatGroup,
+            resetFiltersBtn: resetBtn,
+            tvStatusPills
         });
+
+        FilterController.setupFilterListeners(() => activeController, mockRefreshCallback);
     });
 
-    describe('initFilterController', () => {
-        test('stores DOM element references', () => {
-            // If init works, setupFilterListeners should work
-            FilterController.setupFilterListeners(mockRefreshCallback);
+    test('syncs sort options and filter visibility for Movies vs TV Shows', () => {
+        expect(sortSelect.options).toHaveLength(2);
+        expect(directorGroup.style.display).toBe('');
+        expect(formatGroup.style.display).toBe('');
+        expect(tvStatusPills.style.display).toBe('none');
+        expect(yearLabel.textContent).toBe('Release Year:');
 
-            sortSelect.value = 'rating-desc';
-            sortSelect.dispatchEvent(new Event('change'));
+        const tvModel = new TvShowModel();
+        activeController = {
+            mediaType: 'tv',
+            model: tvModel,
+            getSortOptions: () => [
+                { value: 'added-desc', label: 'Date Added (Newest First)' },
+                { value: 'title-asc', label: 'Title (A-Z)' }
+            ],
+            getFilterConfig: () => ({
+                showDirector: false,
+                showFormat: false,
+                showStatusPills: true,
+                yearLabel: 'First Air Year:'
+            })
+        };
 
-            expect(MovieModel.setCurrentSort).toHaveBeenCalledWith('rating-desc');
-        });
+        FilterController.syncControlsForActiveTab();
+
+        expect(sortSelect.value).toBe('added-desc');
+        expect(directorGroup.style.display).toBe('none');
+        expect(formatGroup.style.display).toBe('none');
+        expect(tvStatusPills.style.display).toBe('flex');
+        expect(yearLabel.textContent).toBe('First Air Year:');
     });
 
-    describe('setupFilterListeners', () => {
-        beforeEach(() => {
-            FilterController.setupFilterListeners(mockRefreshCallback);
-        });
+    test('toggles filter panel visibility', () => {
+        expect(filterPanel.style.display).toBe('none');
+        filterToggleBtn.click();
+        expect(filterPanel.style.display).toBe('block');
+        expect(filterToggleBtn.textContent).toBe('Hide Filters');
 
-        test('sort select change updates model and refreshes', () => {
-            sortSelect.value = 'title-asc';
-            sortSelect.dispatchEvent(new Event('change'));
-
-            expect(MovieModel.setCurrentSort).toHaveBeenCalledWith('title-asc');
-            expect(mockRefreshCallback).toHaveBeenCalled();
-        });
-
-        test('genre select change updates model and refreshes', () => {
-            genreSelect.value = 'Action';
-            genreSelect.dispatchEvent(new Event('change'));
-
-            expect(MovieModel.setCurrentFilterGenre).toHaveBeenCalledWith('Action');
-            expect(mockRefreshCallback).toHaveBeenCalled();
-        });
-
-        test('director select change updates model and refreshes', () => {
-            directorSelect.value = 'Christopher Nolan';
-            directorSelect.dispatchEvent(new Event('change'));
-
-            expect(MovieModel.setCurrentFilterDirector).toHaveBeenCalledWith('Christopher Nolan');
-            expect(mockRefreshCallback).toHaveBeenCalled();
-        });
-
-        test('year select change updates model and refreshes', () => {
-            yearSelect.value = '2023';
-            yearSelect.dispatchEvent(new Event('change'));
-
-            expect(MovieModel.setCurrentFilterYear).toHaveBeenCalledWith('2023');
-            expect(mockRefreshCallback).toHaveBeenCalled();
-        });
-
-        test('format select change updates model and refreshes', () => {
-            formatSelect.value = 'Blu-ray';
-            formatSelect.dispatchEvent(new Event('change'));
-
-            expect(MovieModel.setCurrentFilterFormat).toHaveBeenCalledWith('Blu-ray');
-            expect(mockRefreshCallback).toHaveBeenCalled();
-        });
-
-        test('reset button resets filters and refreshes', () => {
-            resetBtn.click();
-
-            expect(MovieModel.resetFilters).toHaveBeenCalled();
-            expect(mockRefreshCallback).toHaveBeenCalled();
-        });
+        filterToggleBtn.click();
+        expect(filterPanel.style.display).toBe('none');
+        expect(filterToggleBtn.textContent).toBe('Filter');
     });
 
-    describe('filter panel toggle', () => {
-        let filterPanel;
-        let filterToggleBtn;
+    test('updates model sort and dropdown filters and invokes refresh callback', () => {
+        sortSelect.value = 'rating-desc';
+        sortSelect.dispatchEvent(new Event('change'));
+        expect(activeController.model.getCurrentSort()).toBe('rating-desc');
 
-        beforeEach(() => {
-            filterPanel = document.createElement('div');
-            filterPanel.id = 'filter-panel';
+        genreSelect.value = 'Action';
+        genreSelect.dispatchEvent(new Event('change'));
+        expect(activeController.model.getFilter('genre')).toBe('Action');
 
-            filterToggleBtn = document.createElement('button');
-            filterToggleBtn.id = 'filter-toggle-btn';
+        directorSelect.value = 'Christopher Nolan';
+        directorSelect.dispatchEvent(new Event('change'));
+        expect(activeController.model.getFilter('director')).toBe('Christopher Nolan');
 
-            document.body.appendChild(filterPanel);
-            document.body.appendChild(filterToggleBtn);
+        yearSelect.value = '2023';
+        yearSelect.dispatchEvent(new Event('change'));
+        expect(activeController.model.getFilter('year')).toBe('2023');
 
-            // Re-initialize with toggle elements
-            FilterController.initFilterController({
-                sortSelect,
-                filterGenreSelect: genreSelect,
-                filterDirectorSelect: directorSelect,
-                filterYearSelect: yearSelect,
-                filterFormatSelect: formatSelect,
-                resetFiltersBtn: resetBtn,
-                filterPanel,
-                filterToggleBtn
-            });
+        formatSelect.value = '4K';
+        formatSelect.dispatchEvent(new Event('change'));
+        expect(activeController.model.getFilter('format')).toBe('4K');
 
-            FilterController.setupFilterListeners(mockRefreshCallback);
-        });
-
-        test('panel is hidden initially', () => {
-            expect(filterPanel.style.display).toBe('none');
-        });
-
-        test('toggle button text is "Filter" initially', () => {
-            expect(filterToggleBtn.textContent).toBe('Filter');
-        });
-
-        test('clicking toggle shows panel and changes text', () => {
-            filterToggleBtn.click();
-
-            expect(filterPanel.style.display).toBe('block');
-            expect(filterToggleBtn.textContent).toBe('Hide Filters');
-        });
-
-        test('clicking toggle again hides panel', () => {
-            filterToggleBtn.click(); // show
-            filterToggleBtn.click(); // hide
-
-            expect(filterPanel.style.display).toBe('none');
-            expect(filterToggleBtn.textContent).toBe('Filter');
-        });
+        expect(mockRefreshCallback).toHaveBeenCalledTimes(5);
     });
 
-    describe('refreshFilters', () => {
-        test('calls renderFilters with watched movies and current filters', () => {
-            const mockMovies = [{ title: 'Test' }];
-            MovieModel.getWatchedMovies.mockReturnValue(mockMovies);
-            MovieModel.getCurrentFilterGenre.mockReturnValue('Comedy');
-            MovieModel.getCurrentFilterDirector.mockReturnValue('Spielberg');
-            MovieModel.getCurrentFilterYear.mockReturnValue('2022');
-            MovieModel.getCurrentFilterFormat.mockReturnValue('4K');
+    test('clicking TV status pill updates status filter and refreshes filters + view', () => {
+        const tvModel = new TvShowModel();
+        tvModel.setItems([{ entryId: 't1', title: 'Dark', watchStatus: 'watching' }]);
+        activeController = {
+            mediaType: 'tv',
+            model: tvModel,
+            getSortOptions: () => [{ value: 'added-desc', label: 'Date Added' }],
+            getFilterConfig: () => ({ showDirector: false, showFormat: false, showStatusPills: true, yearLabel: 'First Air Year:' })
+        };
 
-            FilterController.refreshFilters();
+        const watchingPill = tvStatusPills.querySelector('[data-status="watching"]');
+        watchingPill.click();
 
-            expect(MovieListView.renderFilters).toHaveBeenCalledWith(
-                mockMovies,
-                {
-                    genre: 'Comedy',
-                    director: 'Spielberg',
-                    year: '2022',
-                    format: '4K'
-                }
-            );
-        });
+        expect(tvModel.getFilter('status')).toBe('watching');
+        expect(MovieListView.renderFilters).toHaveBeenCalledWith(
+            tvModel.getItems(),
+            expect.objectContaining({ status: 'watching' }),
+            expect.objectContaining({
+                mediaType: 'tv',
+                statusCounts: { all: 1, watching: 1, watched: 0, want_to_watch: 0 }
+            })
+        );
+        expect(mockRefreshCallback).toHaveBeenCalled();
+    });
 
-        test('passes default all values when no filters set', () => {
-            MovieModel.getWatchedMovies.mockReturnValue([]);
-            MovieModel.getCurrentFilterGenre.mockReturnValue('all');
-            MovieModel.getCurrentFilterDirector.mockReturnValue('all');
-            MovieModel.getCurrentFilterYear.mockReturnValue('all');
-            MovieModel.getCurrentFilterFormat.mockReturnValue('all');
+    test('reset button resets all active filters and refreshes', () => {
+        activeController.model.setFilter('genre', 'Action');
+        activeController.model.setFilter('director', 'Christopher Nolan');
 
-            FilterController.refreshFilters();
+        resetBtn.click();
 
-            expect(MovieListView.renderFilters).toHaveBeenCalledWith(
-                [],
-                {
-                    genre: 'all',
-                    director: 'all',
-                    year: 'all',
-                    format: 'all'
-                }
-            );
-        });
+        expect(activeController.model.getFilter('genre')).toBe('all');
+        expect(activeController.model.getFilter('director')).toBe('all');
+        expect(mockRefreshCallback).toHaveBeenCalled();
     });
 });
