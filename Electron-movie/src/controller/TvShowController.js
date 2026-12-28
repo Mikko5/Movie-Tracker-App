@@ -67,13 +67,16 @@ export class TvShowController extends BaseMediaController {
         if (!isEditing && baseItem && Array.isArray(baseItem.seasons) && baseItem.seasons.length > 0) {
             const synced = await this.model.persistSyncSeasons(savedItem.entryId, baseItem.seasons, showMessage);
             if (Array.isArray(synced) && synced.length > 0) {
-                const totalEpisodes = synced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
-                const latest = this.model.findByEntryId(savedItem.entryId) || savedItem;
-                this.model.updateItem(savedItem.entryId, {
-                    ...latest,
-                    number_of_seasons: synced.length,
-                    number_of_episodes: totalEpisodes > 0 ? totalEpisodes : latest.number_of_episodes
-                });
+                const released = synced.filter(s => !isSeasonUnreleased(s));
+                if (released.length > 0) {
+                    const totalEpisodes = released.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
+                    const latest = this.model.findByEntryId(savedItem.entryId) || savedItem;
+                    this.model.updateItem(savedItem.entryId, {
+                        ...latest,
+                        number_of_seasons: released.length,
+                        number_of_episodes: totalEpisodes > 0 ? totalEpisodes : latest.number_of_episodes
+                    });
+                }
             }
         }
     }

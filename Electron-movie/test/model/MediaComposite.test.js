@@ -131,4 +131,20 @@ describe('MediaComposite', () => {
         expect(season.getProgress()).toEqual({ completed: 1, total: 2, percentage: 50 });
         expect(season.getEpisodeCount()).toBe(2);
     });
+
+    test('excludes upcoming/unreleased seasons from progress, episode count, and status rollup (Invincible S5 / Silo S4)', () => {
+        const invincible = new TvShowComposite({ entryId: 'tv-inv', title: 'INVINCIBLE', watchStatus: 'watching' }, [
+            { season_number: 1, air_date: '2021-03-25', episode_count: 8, watchStatus: 'watched', userRating: 4.5 },
+            { season_number: 2, air_date: '2023-11-02', episode_count: 8, watchStatus: 'watched', userRating: 4.0 },
+            { season_number: 3, air_date: '2025-02-06', episode_count: 8, watchStatus: 'watched', userRating: 4.5 },
+            { season_number: 4, air_date: '2026-03-18', episode_count: 8, watchStatus: 'watched', userRating: 4.0 },
+            { season_number: 5, tmdbSeasonId: 480007, air_date: '2099-02-17', episode_count: 8, watchStatus: 'not_watched', userRating: 0 }
+        ]);
+
+        expect(invincible.getChildren()).toHaveLength(5);
+        expect(invincible.getReleasedChildren()).toHaveLength(4);
+        expect(invincible.getProgress()).toEqual({ completed: 4, total: 4, percentage: 100 });
+        expect(invincible.getEpisodeCount()).toBe(32);
+        expect(invincible.deriveShowStatus('watching')).toBe('watched');
+    });
 });

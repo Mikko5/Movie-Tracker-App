@@ -63,6 +63,50 @@ async function runTests() {
         { id: 303500, season_number: 1, name: 'Season 1', air_date: '2024-04-13', episode_count: 23, poster_path: '/kaiju-s1.jpg', watchStatus: 'watched', userRating: 4.5 }
     ], false);
 
+    // Seed INVINCIBLE (S1-S4 released + S5 releasing 17-02-2027) and Silo (S1-S3 released + S4 releasing 08-07-2027)
+    DatabaseService.insertMedia({
+        entryId: 'e2e-invincible',
+        id: 95557,
+        media_type: 'tv',
+        title: 'INVINCIBLE',
+        poster_path: '/inv.jpg',
+        first_air_date: '2021-03-25',
+        genres: ['Animation', 'Sci-Fi & Fantasy', 'Action & Adventure'],
+        number_of_seasons: 4,
+        number_of_episodes: 32,
+        imdb_id: 'tt6741278',
+        watchStatus: 'watched',
+        userRating: 0
+    });
+    DatabaseService.syncShowSeasons('e2e-invincible', [
+        { id: 136020, season_number: 1, name: 'Season 1', air_date: '2021-03-25', episode_count: 8, poster_path: '/inv-s1.jpg', watchStatus: 'watched', userRating: 4.5 },
+        { id: 325266, season_number: 2, name: 'Season 2', air_date: '2023-11-02', episode_count: 8, poster_path: '/inv-s2.jpg', watchStatus: 'watched', userRating: 4 },
+        { id: 423637, season_number: 3, name: 'Season 3', air_date: '2025-02-06', episode_count: 8, poster_path: '/inv-s3.jpg', watchStatus: 'watched', userRating: 4.5 },
+        { id: 480006, season_number: 4, name: 'Season 4', air_date: '2026-03-18', episode_count: 8, poster_path: '/inv-s4.jpg', watchStatus: 'watched', userRating: 4.5 },
+        { id: 480007, season_number: 5, name: 'Season 5', air_date: '2027-02-17', episode_count: 8, poster_path: null, watchStatus: 'not_watched', userRating: 0 }
+    ], false);
+
+    DatabaseService.insertMedia({
+        entryId: 'e2e-silo',
+        id: 125988,
+        media_type: 'tv',
+        title: 'Silo',
+        poster_path: '/silo.jpg',
+        first_air_date: '2023-05-04',
+        genres: ['Sci-Fi & Fantasy', 'Drama'],
+        number_of_seasons: 3,
+        number_of_episodes: 30,
+        imdb_id: 'tt14688458',
+        watchStatus: 'watched',
+        userRating: 0
+    });
+    DatabaseService.syncShowSeasons('e2e-silo', [
+        { id: 196076, season_number: 1, name: 'Season 1', air_date: '2023-05-04', episode_count: 10, poster_path: '/silo-s1.jpg', watchStatus: 'watched', userRating: 4.5 },
+        { id: 404198, season_number: 2, name: 'Season 2', air_date: '2024-11-14', episode_count: 10, poster_path: '/silo-s2.jpg', watchStatus: 'watched', userRating: 4 },
+        { id: 512220, season_number: 3, name: 'Season 3', air_date: '2026-07-02', episode_count: 10, poster_path: '/silo-s3.jpg', watchStatus: 'not_watched', userRating: 0 },
+        { id: 532506, season_number: 4, name: 'Season 4', air_date: '2027-07-08', episode_count: 1, poster_path: null, watchStatus: 'not_watched', userRating: 0 }
+    ], false);
+
     let browser;
     const launchArgs = ['--allow-file-access-from-files'];
     try {
@@ -85,7 +129,7 @@ async function runTests() {
         // Mock TMDB endpoints for Season Poster picker, Refresh Seasons, and Episode Groups
         await page.route('https://tmdb-proxy.movie-feed.workers.dev/**', async (route) => {
             const url = route.request().url();
-            if (url.includes('/tv/60059/episode_groups')) {
+            if (url.includes('/tv/60059/episode_groups') || url.includes('/tv/95557/episode_groups') || url.includes('/tv/125988/episode_groups')) {
                 return route.fulfill({
                     status: 200,
                     contentType: 'application/json',
@@ -296,8 +340,43 @@ async function runTests() {
         assert.strictEqual(kaijuSeasons[1].episode_count, 11);
         assert.strictEqual(kaijuSeasons[1].watchStatus, 'not_watched');
         assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-kaiju"] .tv-card-progress'), '1/2 Seasons');
-        assert.strictEqual(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
         console.log('✅ TEST 7 PASS: Kaiju No. 8 switched to TMDB Episode Group (2 seasons: 12 & 11 eps) while preserving S1 progress');
+
+        // 9. INVINCIBLE & Silo upcoming seasons render with exact release dates, stay non-expandable, and don't distort progress
+        assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-invincible"] .tv-card-progress'), '4/4 Seasons');
+        await page.click('.movie-card.tv-card[data-entry-id="e2e-invincible"]');
+        await page.waitForSelector('#tv-seasons-list .season-row--upcoming', { state: 'visible' });
+        assert.strictEqual(await page.locator('#tv-seasons-list .season-row').count(), 5);
+        assert.strictEqual(await page.textContent('#tv-seasons-progress-text'), '4/4 Seasons Watched (100%)');
+        assert.strictEqual(await page.textContent('#info-episodes'), '32');
+        assert.strictEqual(
+            await page.textContent('.season-row[data-season-entry-id="e2e-invincible:s5"] .season-release-text'),
+            'This season will release on 17-02-2027'
+        );
+        assert.strictEqual(await page.textContent('.season-row[data-season-entry-id="e2e-invincible:s5"] .season-upcoming-badge'), 'Upcoming');
+        assert.strictEqual(await page.locator('.season-row[data-season-entry-id="e2e-invincible:s5"] .season-status-btn').count(), 0);
+        await page.click('.season-row[data-season-entry-id="e2e-invincible:s5"] .season-row-header');
+        assert.strictEqual(await page.locator('.season-row[data-season-entry-id="e2e-invincible:s5"] .season-editor-drawer').count(), 0);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
+
+        assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-silo"] .tv-card-progress'), '2/3 Seasons');
+        await page.click('.movie-card.tv-card[data-entry-id="e2e-silo"]');
+        await page.waitForSelector('#tv-seasons-list .season-row--upcoming', { state: 'visible' });
+        assert.strictEqual(await page.locator('#tv-seasons-list .season-row').count(), 4);
+        assert.strictEqual(await page.textContent('#tv-seasons-progress-text'), '2/3 Seasons Watched (67%)');
+        assert.strictEqual(await page.textContent('#info-episodes'), '30');
+        assert.strictEqual(
+            await page.textContent('.season-row[data-season-entry-id="e2e-silo:s4"] .season-release-text'),
+            'This season will release on 08-07-2027'
+        );
+        assert.strictEqual(await page.locator('.season-row[data-season-entry-id="e2e-silo:s4"] .season-status-btn').count(), 0);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
+        assert.strictEqual(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
+        console.log('✅ TEST 8 PASS: INVINCIBLE S5 (17-02-2027) and Silo S4 (08-07-2027) render cleanly as Upcoming seasons');
 
         console.log('\n==============================================================');
         console.log('ALL PLAYWRIGHT TV SEASONS (PHASE 2) E2E TESTS PASSED');

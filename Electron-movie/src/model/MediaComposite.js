@@ -11,6 +11,8 @@
  * changing TvShowComposite or any caller.
  */
 
+import { isSeasonUnreleased } from './TmdbAdapter.js';
+
 export class MediaNode {
     getStatus() {
         return 'not_watched';
@@ -42,6 +44,10 @@ export class SeasonNode extends MediaNode {
 
     getSeasonNumber() {
         return Number(this.data.season_number) || 0;
+    }
+
+    isUnreleased(todayIso) {
+        return isSeasonUnreleased(this.data, todayIso);
     }
 
     getStatus() {
@@ -101,38 +107,50 @@ export class TvShowComposite extends MediaNode {
         return this.children;
     }
 
+    /**
+     * Returns only released/trackable regular seasons (excluding upcoming/unreleased seasons).
+     * @param {string} [todayIso]
+     * @returns {Array<SeasonNode>}
+     */
+    getReleasedChildren(todayIso) {
+        return this.children.filter(node => !node.isUnreleased(todayIso));
+    }
+
     getStatus() {
         return this.show.watchStatus || 'want_to_watch';
     }
 
     /**
-     * Counts completed regular seasons out of total regular seasons.
+     * Counts completed released regular seasons out of total released regular seasons.
+     * Upcoming/unreleased seasons are excluded so progress stays accurate (e.g. 4/4 instead of 4/5).
      * @returns {{ completed: number, total: number, percentage: number }}
      */
     getProgress() {
         if (this._progress) {
             return this._progress;
         }
-        const total = this.children.length;
+        const released = this.getReleasedChildren();
+        const total = released.length;
         if (total === 0) {
             this._progress = { completed: 0, total: 0, percentage: 0 };
             return this._progress;
         }
-        const completed = this.children.filter(node => node.getStatus() === 'watched').length;
+        const completed = released.filter(node => node.getStatus() === 'watched').length;
         const percentage = Math.round((completed / total) * 100);
         this._progress = { completed, total, percentage };
         return this._progress;
     }
 
     getEpisodeCount() {
-        if (this.children.length > 0) {
-            return this.children.reduce((sum, node) => sum + node.getEpisodeCount(), 0);
+        const released = this.getReleasedChildren();
+        if (released.length > 0) {
+            return released.reduce((sum, node) => sum + node.getEpisodeCount(), 0);
         }
         return Number(this.show.number_of_episodes) || 0;
     }
 
     /**
-     * Derives the suggested parent TV show status from child seasons:
+     * Derives the suggested parent TV show status from released child seasons:
      * - Manual hold states (Paused / Dropped) are NEVER changed by season updates, refreshes, or grouping switches.
      * - An already-Watched show stays Watched whenever >=1 season is Watched and none are Watching
      *   (including when switching groupings, refreshing seasons, or toggling individual seasons).
@@ -144,17 +162,18 @@ export class TvShowComposite extends MediaNode {
         if (existing === 'paused' || existing === 'dropped') {
             return existing;
         }
-        if (this.children.length === 0) {
+        const released = this.getReleasedChildren();
+        if (released.length === 0) {
             return existing;
         }
 
-        const hasWatching = this.children.some(node => node.getStatus() === 'watching');
-        const watchedCount = this.children.filter(node => node.getStatus() === 'watched').length;
+        const hasWatching = released.some(node => node.getStatus() === 'watching');
+        const watchedCount = released.filter(node => node.getStatus() === 'watched').length;
 
         if (hasWatching) {
             return 'watching';
         }
-        if (watchedCount === this.children.length) {
+        if (watchedCount === released.length) {
             return 'watched';
         }
         if (watchedCount > 0) {

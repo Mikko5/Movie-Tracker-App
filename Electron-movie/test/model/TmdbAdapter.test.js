@@ -9,7 +9,9 @@ import {
     adaptTvDetails,
     adaptTvSeasons,
     adaptTvEpisodeGroups,
-    adaptEpisodeGroupToSeasons
+    adaptEpisodeGroupToSeasons,
+    isShowUnreleased,
+    isSeasonUnreleased
 } from '../../src/model/TmdbAdapter.js';
 
 describe('TmdbAdapter', () => {
@@ -139,16 +141,32 @@ describe('TmdbAdapter', () => {
             expect(adapted.entryId).toBeTruthy();
         });
 
-        test('adaptTvSeasons excludes Season 0, 0-episode TBAs, future-dated premieres, and null-date TBAs', () => {
+        test('adaptTvSeasons excludes Season 0 while preserving upcoming/unreleased regular seasons sorted ascending', () => {
             const adapted = adaptTvSeasons([
                 { id: 3, season_number: 2, name: 'Season 2', episode_count: 10, air_date: '2023-11-02' },
                 { id: 1, season_number: 0, name: 'Specials', episode_count: 6, air_date: '2023-07-21' },
                 { id: 4, season_number: 4, name: 'Season 4', episode_count: 0, air_date: null },
                 { id: 5, season_number: 5, name: 'Season 5', episode_count: 8, air_date: '2099-02-17' },
-                { id: 6, season_number: 6, name: 'Season 6', episode_count: 1, air_date: null },
                 { id: 2, season_number: 1, name: 'Season 1', episode_count: 10, air_date: '2021-03-25' }
-            ], '2026-12-28');
-            expect(adapted.map(s => s.season_number)).toEqual([1, 2]);
+            ]);
+            expect(adapted.map(s => s.season_number)).toEqual([1, 2, 4, 5]);
+        });
+
+        test('isSeasonUnreleased detects future dates, future years, 0-ep TBAs, and null-date TMDB TBAs', () => {
+            // Invincible S5 & Silo S4 (future ISO dates)
+            expect(isSeasonUnreleased({ tmdbSeasonId: 480007, air_date: '2027-02-17', episode_count: 8, watchStatus: 'not_watched' }, '2026-12-28')).toBe(true);
+            expect(isSeasonUnreleased({ tmdbSeasonId: 532506, air_date: '2027-07-08', episode_count: 1, watchStatus: 'not_watched' }, '2026-12-28')).toBe(true);
+            // Year-only future date
+            expect(isSeasonUnreleased({ tmdbSeasonId: 700, air_date: '2028', episode_count: 8, watchStatus: 'not_watched' }, '2026-12-28')).toBe(true);
+            // SPY x FAMILY S4 (TBA 0-ep / null date)
+            expect(isSeasonUnreleased({ tmdbSeasonId: 566622, air_date: null, episode_count: 0, watchStatus: 'not_watched' }, '2026-12-28')).toBe(true);
+            // Released seasons (Invincible S4 & Silo S3)
+            expect(isSeasonUnreleased({ tmdbSeasonId: 480006, air_date: '2026-03-18', episode_count: 8, watchStatus: 'not_watched' }, '2026-12-28')).toBe(false);
+            expect(isSeasonUnreleased({ tmdbSeasonId: 512220, air_date: '2026-07-02', episode_count: 10, watchStatus: 'not_watched' }, '2026-12-28')).toBe(false);
+            // Once release date arrives -> released
+            expect(isSeasonUnreleased({ tmdbSeasonId: 480007, air_date: '2027-02-17', episode_count: 8, watchStatus: 'not_watched' }, '2027-02-17')).toBe(false);
+            // Custom non-TMDB season with blank air_date -> treated as released
+            expect(isSeasonUnreleased({ tmdbSeasonId: null, air_date: '', episode_count: 8, watchStatus: 'not_watched' }, '2026-12-28')).toBe(false);
         });
 
         test('handles missing external_ids and null counts cleanly', () => {
@@ -168,6 +186,16 @@ describe('TmdbAdapter', () => {
                 number_of_episodes: null,
                 imdb_id: ''
             });
+        });
+
+        test('isShowUnreleased identifies future and TBA TMDB shows without flagging released or custom shows', () => {
+            expect(isShowUnreleased({ id: 1, first_air_date: '2027-05-14' }, '2026-12-28')).toBe(true);
+            expect(isShowUnreleased({ id: 2, first_air_date: '' }, '2026-12-28')).toBe(true);
+            expect(isShowUnreleased({ id: 3, first_air_date: null }, '2026-12-28')).toBe(true);
+            expect(isShowUnreleased({ id: 4, first_air_date: '2026-12-28' }, '2026-12-28')).toBe(false);
+            expect(isShowUnreleased({ id: 5, first_air_date: '2020-01-01' }, '2026-12-28')).toBe(false);
+            expect(isShowUnreleased({ id: null, first_air_date: '' }, '2026-12-28')).toBe(false);
+            expect(isShowUnreleased({ id: 6 }, '2026-12-28')).toBe(false);
         });
     });
 

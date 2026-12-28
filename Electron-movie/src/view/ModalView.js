@@ -4,6 +4,7 @@
 
 import { renderStarsHtml, selectRating, formatDateDMY } from './UIHelpers.js';
 import { TV_STATUS_LABELS } from '../model/TvShowModel.js';
+import { isShowUnreleased } from '../model/TmdbAdapter.js';
 
 // DOM element references
 let detailsModal = null;
@@ -163,7 +164,9 @@ export const openDetailsModal = (item, entryId, itemsList) => {
         selectRating('0', 'Select a rating...');
 
         if (isTv) {
-            if (tvStatusInput) tvStatusInput.value = 'watching';
+            if (tvStatusInput) {
+                tvStatusInput.value = isShowUnreleased(item) ? 'want_to_watch' : 'watching';
+            }
         } else {
             if (watchDateInput) watchDateInput.value = new Date().toISOString().split('T')[0];
             if (rewatchCheckbox) rewatchCheckbox.checked = false;

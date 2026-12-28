@@ -67,6 +67,7 @@ export const adaptMovieDetails = (movieData) => {
 };
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const YEAR_ONLY_RE = /^\d{4}$/;
 
 /**
  * Returns true if a TMDB season air_date is strictly in the future or explicitly null/empty.
@@ -83,32 +84,83 @@ export const isUnreleasedAirDate = (airDate, todayIso = new Date().toISOString()
     if (ISO_DATE_RE.test(trimmed) && trimmed > todayIso) {
         return true;
     }
+    if (YEAR_ONLY_RE.test(trimmed) && trimmed > todayIso.substring(0, 4)) {
+        return true;
+    }
     return false;
 };
 
 /**
- * Adapts TMDB TV `seasons[]` array, excluding Season 0 (Specials), unreleased
- * placeholder seasons with 0 episodes, and seasons with future/TBA air dates,
- * sorting regular released seasons in ascending order.
- * @param {Array} rawSeasons
+ * Returns true if a TV season has not aired yet (future air_date, 0-episode TBA, or TMDB TBA with null/blank air_date).
+ * Manually tracked seasons (watched/watching/rated/dated) are always treated as released/trackable.
+ * @param {Object|null|undefined} season
  * @param {string} [todayIso]
+ * @returns {boolean}
+ */
+export const isSeasonUnreleased = (season, todayIso = new Date().toISOString().split('T')[0]) => {
+    if (!season) return false;
+    const isTracked = (season.watchStatus && season.watchStatus !== 'not_watched') ||
+        Number(season.userRating) > 0 ||
+        Boolean(season.startDate) ||
+        Boolean(season.finishDate);
+    if (isTracked) return false;
+
+    if (season.episode_count !== undefined && season.episode_count !== null && Number(season.episode_count) <= 0) {
+        return true;
+    }
+
+    const airDate = season.air_date;
+    if (airDate === undefined) return false;
+    if (airDate === null) return true;
+    const trimmed = String(airDate).trim();
+    if (!trimmed) {
+        return Boolean(season.tmdbSeasonId || season.id);
+    }
+    if (ISO_DATE_RE.test(trimmed)) {
+        return trimmed > todayIso;
+    }
+    if (YEAR_ONLY_RE.test(trimmed)) {
+        return trimmed > todayIso.substring(0, 4);
+    }
+    return false;
+};
+
+/**
+ * Returns true if a TV show has not premiered yet (either its `first_air_date` is strictly
+ * in the future, or it is a TMDB show with an explicitly empty/null `first_air_date`).
+ * @param {Object|null|undefined} show
+ * @param {string} [todayIso]
+ * @returns {boolean}
+ */
+export const isShowUnreleased = (show, todayIso = new Date().toISOString().split('T')[0]) => {
+    if (!show) return false;
+    const rawDate = show.first_air_date;
+    if (typeof rawDate === 'string') {
+        const trimmed = rawDate.trim();
+        if (ISO_DATE_RE.test(trimmed)) {
+            return trimmed > todayIso;
+        }
+        if (trimmed === '' && show.id) {
+            return true;
+        }
+        return false;
+    }
+    if (rawDate === null && show.id) {
+        return true;
+    }
+    return false;
+};
+
+/**
+ * Adapts TMDB TV `seasons[]` array, excluding Season 0 (Specials) and sorting regular seasons
+ * (including upcoming/unreleased seasons) in ascending order.
+ * @param {Array} rawSeasons
  * @returns {Array<{ tmdbSeasonId: number|null, season_number: number, name: string, air_date: string, episode_count: number, poster_path: string|null }>}
  */
-export const adaptTvSeasons = (rawSeasons, todayIso = new Date().toISOString().split('T')[0]) => {
+export const adaptTvSeasons = (rawSeasons) => {
     if (!Array.isArray(rawSeasons)) return [];
     return rawSeasons
-        .filter(s => {
-            if (!s || !Number.isInteger(Number(s.season_number)) || Number(s.season_number) <= 0) {
-                return false;
-            }
-            if (s.episode_count !== undefined && s.episode_count !== null && Number(s.episode_count) <= 0) {
-                return false;
-            }
-            if (isUnreleasedAirDate(s.air_date, todayIso)) {
-                return false;
-            }
-            return true;
-        })
+        .filter(s => s && Number.isInteger(Number(s.season_number)) && Number(s.season_number) > 0)
         .map(s => ({
             tmdbSeasonId: s.id !== undefined && s.id !== null ? Number(s.id) : null,
             season_number: Number(s.season_number),

@@ -7,6 +7,7 @@
  */
 
 import * as ApiService from '../model/ApiService.js';
+import { isShowUnreleased, isSeasonUnreleased } from '../model/TmdbAdapter.js';
 import { tvShowModel, VALID_SEASON_STATUSES } from '../model/TvShowModel.js';
 import * as SeasonListView from '../view/SeasonListView.js';
 import * as ModalManager from './ModalManager.js';
@@ -144,8 +145,9 @@ export const openForShow = async (show) => {
         return;
     }
 
-    // Lazy backfill for pre-v2 shows that have no rows in tv_seasons yet
-    if (show.id) {
+    // Lazy backfill for released pre-v2 shows that have no rows in tv_seasons yet
+    // (unreleased shows render their premiere message immediately without unnecessary TMDB calls)
+    if (show.id && !isShowUnreleased(show)) {
         renderActiveSeasons(true);
         await syncSeasonsFromTmdb(show, { notify: false });
     } else {
@@ -172,12 +174,14 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
 
     try {
         let fetchedSeasons = null;
+        let fetchedFirstAirDate = null;
         if (show.episodeGroupId && typeof ApiService.getTvEpisodeGroupDetails === 'function') {
             const groupDetails = await ApiService.getTvEpisodeGroupDetails(show.episodeGroupId, showMessage);
             fetchedSeasons = groupDetails && Array.isArray(groupDetails.seasons) ? groupDetails.seasons : null;
         } else {
             const details = await ApiService.getTvShowDetails(show.id, showMessage);
             fetchedSeasons = details && Array.isArray(details.seasons) ? details.seasons : null;
+            fetchedFirstAirDate = details && details.first_air_date ? details.first_air_date : null;
         }
 
         if (!Array.isArray(fetchedSeasons)) {
@@ -192,21 +196,21 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
             return null;
         }
 
-        // Keep parent show's in-memory counts and derived watch status in sync
-        const totalEpisodes = synced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
+        // Keep parent show's in-memory counts (released seasons only) and premiere date in sync
+        // without altering the user's current watchStatus on refresh
+        const releasedSynced = synced.filter(s => !isSeasonUnreleased(s));
+        const totalEpisodes = releasedSynced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
         const currentShow = model.findByEntryId(show.entryId) || show;
-        let updatedShow = {
+        const firstAirDateChanged = Boolean(fetchedFirstAirDate && fetchedFirstAirDate !== currentShow.first_air_date);
+        const updatedShow = {
             ...currentShow,
-            number_of_seasons: synced.length > 0 ? synced.length : currentShow.number_of_seasons,
-            number_of_episodes: synced.length > 0 ? totalEpisodes : currentShow.number_of_episodes
+            first_air_date: fetchedFirstAirDate || currentShow.first_air_date,
+            number_of_seasons: releasedSynced.length > 0 ? releasedSynced.length : currentShow.number_of_seasons,
+            number_of_episodes: releasedSynced.length > 0 ? totalEpisodes : currentShow.number_of_episodes
         };
         model.updateItem(show.entryId, updatedShow);
 
-        const composite = model.getComposite(updatedShow);
-        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
-        if (derivedStatus !== updatedShow.watchStatus) {
-            updatedShow = { ...updatedShow, watchStatus: derivedStatus };
-            model.updateItem(show.entryId, updatedShow);
+        if (firstAirDateChanged) {
             await model.persistUpdate(show.entryId, updatedShow, showMessage);
         }
 
@@ -566,9 +570,9 @@ export const setupEventListeners = () => {
             return;
         }
 
-        // Toggle inline expandable editor when clicking row header
+        // Toggle inline expandable editor when clicking a released season's row header
         const rowHeader = event.target.closest('.season-row-header');
-        if (rowHeader) {
+        if (rowHeader && !rowHeader.classList.contains('season-row-header--upcoming')) {
             SeasonListView.toggleExpandedSeason(rowHeader.dataset.seasonEntryId);
             renderActiveSeasons(false);
         }

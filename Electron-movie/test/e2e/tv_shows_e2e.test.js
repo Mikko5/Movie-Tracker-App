@@ -69,7 +69,33 @@ async function runTests() {
                     body: JSON.stringify({
                         results: [
                             { id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20', poster_path: '/bb.jpg' },
-                            { id: 95396, name: 'Severance', first_air_date: '2022-02-18', poster_path: '/sev.jpg' }
+                            { id: 95396, name: 'Future Sci-Fi', first_air_date: '2099-05-14', poster_path: '/future.jpg' }
+                        ]
+                    })
+                });
+            }
+            if (url.includes('/tv/95396/episode_groups')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ results: [] })
+                });
+            }
+            if (url.includes('/tv/95396')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        id: 95396,
+                        name: 'Future Sci-Fi',
+                        poster_path: '/future.jpg',
+                        first_air_date: '2099-05-14',
+                        genres: [{ id: 10765, name: 'Sci-Fi & Fantasy' }],
+                        number_of_seasons: 1,
+                        number_of_episodes: 8,
+                        external_ids: { imdb_id: '' },
+                        seasons: [
+                            { id: 9991, season_number: 1, name: 'Season 1', air_date: '2099-05-14', episode_count: 8 }
                         ]
                     })
                 });
@@ -313,8 +339,30 @@ async function runTests() {
         assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 1);
         console.log('✅ TEST 6 PASS: Watching stays visible at 0 with empty message, other unused pills hidden, All at far right');
 
+        // 7. Unreleased TV show auto-selects Want to Watch when adding & displays clear release-date message in Info modal
+        await page.click('#open-search-btn');
+        await page.fill('#search-input', 'Future');
+        await page.waitForSelector('.search-result-item .add-btn[data-tmdb-id="95396"]', { state: 'visible' });
+        await page.click('.search-result-item .add-btn[data-tmdb-id="95396"]');
+        await page.waitForSelector('#movie-details-modal', { state: 'visible' });
+        assert.strictEqual(await page.locator('#tv-status-input').inputValue(), 'want_to_watch');
 
-        // 7. Switch back to Movies tab -> Inception intact and Movies controls restored
+        await page.click('#save-btn');
+        await page.waitForSelector('.status-pill[data-status="want_to_watch"]', { state: 'visible' });
+        await page.click('.status-pill[data-status="want_to_watch"]');
+        await page.waitForSelector('.movie-card.tv-card', { state: 'visible' });
+        await page.click('.movie-card.tv-card');
+        await page.waitForSelector('#movie-info-modal', { state: 'visible' });
+        assert.strictEqual(await page.textContent('#tv-seasons-progress-text'), 'Not released yet');
+        assert.strictEqual(
+            await page.textContent('#tv-seasons-list .seasons-empty-msg'),
+            'This show will be released on 14-05-2099. Seasons will appear here once it premieres.'
+        );
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
+        console.log('✅ TEST 7 PASS: Unreleased show auto-selected Want to Watch and displayed clear release-date message');
+
+        // 8. Switch back to Movies tab -> Inception intact and Movies controls restored
         await page.click('.media-tab-btn[data-tab="movie"]');
         assert.strictEqual(await page.locator('#tv-status-pills').isVisible(), false);
         assert.strictEqual(await page.locator('.movie-card').count(), 1);

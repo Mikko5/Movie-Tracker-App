@@ -8,6 +8,7 @@
 
 import { MOVIE_LIST_IMAGE_BASE_URL, PLACEHOLDER_BASE_URL } from '../model/MovieModel.js';
 import { SEASON_STATUS_OPTIONS } from '../model/TvShowModel.js';
+import { isShowUnreleased, isSeasonUnreleased } from '../model/TmdbAdapter.js';
 import { createPosterImage, renderStarsHtml, formatDateDMY } from './UIHelpers.js';
 
 let tvSeasonsSection = null;
@@ -216,6 +217,25 @@ const buildSeasonEditorDrawer = (season) => {
 };
 
 /**
+ * Formats the release message for an upcoming/unreleased season row:
+ * - Full date (YYYY-MM-DD) -> "This season will release on DD-MM-YYYY"
+ * - Year only (YYYY)       -> "This season will release in YYYY"
+ * - TBA / missing date     -> "Release date not announced yet"
+ * @param {Object} season
+ * @returns {string}
+ */
+export const formatUpcomingSeasonReleaseText = (season) => {
+    const raw = season && typeof season.air_date === 'string' ? season.air_date.trim() : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        return `This season will release on ${formatDateDMY(raw)}`;
+    }
+    if (/^\d{4}$/.test(raw)) {
+        return `This season will release in ${raw}`;
+    }
+    return 'Release date not announced yet';
+};
+
+/**
  * Renders the TV show's seasons list and progress bar inside the Info modal.
  * @param {Object} show
  * @param {Array} seasons
@@ -226,12 +246,21 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
     const { loading = false } = options;
     if (!tvSeasonsList) return;
 
-    const progress = composite ? composite.getProgress() : { completed: 0, total: seasons.length, percentage: 0 };
+    const seasonList = Array.isArray(seasons) ? seasons : [];
+    const releasedCount = seasonList.filter(s => !isSeasonUnreleased(s)).length;
+    const progress = composite ? composite.getProgress() : { completed: 0, total: releasedCount, percentage: 0 };
+    const isWholeShowUnreleased = progress.total === 0 && isShowUnreleased(show);
 
     if (tvSeasonsProgressText) {
-        tvSeasonsProgressText.textContent = progress.total > 0
-            ? `${progress.completed}/${progress.total} Seasons Watched (${progress.percentage}%)`
-            : (loading ? 'Loading seasons...' : 'No seasons loaded yet');
+        if (progress.total > 0) {
+            tvSeasonsProgressText.textContent = `${progress.completed}/${progress.total} Seasons Watched (${progress.percentage}%)`;
+        } else if (loading) {
+            tvSeasonsProgressText.textContent = 'Loading seasons...';
+        } else if (isWholeShowUnreleased) {
+            tvSeasonsProgressText.textContent = 'Not released yet';
+        } else {
+            tvSeasonsProgressText.textContent = 'No seasons loaded yet';
+        }
     }
 
     if (tvSeasonsProgressFill) {
@@ -248,24 +277,32 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
         return;
     }
 
-    if (!Array.isArray(seasons) || seasons.length === 0) {
+    if (seasonList.length === 0 || isWholeShowUnreleased) {
         const emptyEl = document.createElement('p');
         emptyEl.className = 'seasons-empty-msg';
-        emptyEl.textContent = 'No seasons available yet. Click "Refresh Seasons" to fetch from TMDB.';
+        if (isWholeShowUnreleased) {
+            const hasKnownDate = Boolean(show && typeof show.first_air_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(show.first_air_date.trim()));
+            emptyEl.textContent = hasKnownDate
+                ? `This show will be released on ${formatDateDMY(show.first_air_date)}. Seasons will appear here once it premieres.`
+                : 'This show has not been released yet. Release date TBA.';
+        } else {
+            emptyEl.textContent = 'No seasons available yet. Click "Refresh Seasons" to fetch from TMDB.';
+        }
         tvSeasonsList.appendChild(emptyEl);
         return;
     }
 
     const fragment = document.createDocumentFragment();
 
-    seasons.forEach((season) => {
-        const isExpanded = expandedSeasonEntryId === season.seasonEntryId;
+    seasonList.forEach((season) => {
+        const isUpcoming = isSeasonUnreleased(season);
+        const isExpanded = !isUpcoming && expandedSeasonEntryId === season.seasonEntryId;
         const row = document.createElement('li');
-        row.className = `season-row${isExpanded ? ' expanded' : ''}`;
+        row.className = `season-row${isUpcoming ? ' season-row--upcoming' : ''}${isExpanded ? ' expanded' : ''}`;
         row.dataset.seasonEntryId = season.seasonEntryId;
 
         const header = document.createElement('div');
-        header.className = 'season-row-header';
+        header.className = `season-row-header${isUpcoming ? ' season-row-header--upcoming' : ''}`;
         header.dataset.seasonEntryId = season.seasonEntryId;
 
         // Large 56x84 season poster with fallback chain
@@ -290,6 +327,25 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
         const titleEl = document.createElement('h4');
         titleEl.className = 'season-name';
         titleEl.textContent = season.name || `Season ${season.season_number}`;
+
+        if (isUpcoming) {
+            titleRow.append(titleEl);
+            mainInfo.appendChild(titleRow);
+
+            const releaseEl = document.createElement('p');
+            releaseEl.className = 'season-release-text';
+            releaseEl.textContent = formatUpcomingSeasonReleaseText(season);
+            mainInfo.appendChild(releaseEl);
+
+            const upcomingBadge = document.createElement('span');
+            upcomingBadge.className = 'season-upcoming-badge';
+            upcomingBadge.textContent = 'Upcoming';
+
+            header.append(posterImg, mainInfo, upcomingBadge);
+            row.appendChild(header);
+            fragment.appendChild(row);
+            return;
+        }
 
         const metaSpan = document.createElement('span');
         metaSpan.className = 'season-meta';

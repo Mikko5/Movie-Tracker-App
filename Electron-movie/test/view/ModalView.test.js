@@ -460,5 +460,69 @@ describe('ModalView', () => {
             imdbBtn.onclick();
             expect(window.electronAPI.send).toHaveBeenCalledWith('open-external-link', 'https://www.imdb.com/title/tt0903747');
         });
+
+        test('openDetailsModal auto-selects Want to Watch for unreleased TV shows and Watching for released shows', () => {
+            const tvStatusInput = document.createElement('select');
+            tvStatusInput.innerHTML = `
+                <option value="watching">Watching</option>
+                <option value="watched">Watched</option>
+                <option value="want_to_watch">Want to Watch</option>
+            `;
+
+            ModalView.initModalView({
+                detailsModal,
+                detailsModalTitle,
+                saveBtn,
+                tvStatusInput,
+                watchDateInput,
+                rewatchCheckbox,
+                commentInput,
+                formatInput,
+                customPosterInput,
+                detailsModalMessageBox,
+                infoModal,
+                infoTitle,
+                infoDirector,
+                infoGenres,
+                infoRuntime,
+                infoDate,
+                infoRewatch,
+                infoFormat,
+                infoFormatP,
+                infocomment,
+                infocommentP,
+                imdbBtn,
+                letterboxdBtn,
+                letterboxdReviewBtn,
+                deleteConfirmModal,
+                settingsModal,
+                backupModal,
+                searchOverlay
+            });
+
+            ModalView.openDetailsModal({
+                media_type: 'tv',
+                id: 500,
+                title: 'Upcoming Show',
+                first_air_date: '2099-05-14'
+            }, null, []);
+            expect(tvStatusInput.value).toBe('want_to_watch');
+
+            ModalView.openDetailsModal({
+                media_type: 'tv',
+                id: 501,
+                title: 'TBA Show',
+                first_air_date: ''
+            }, null, []);
+            expect(tvStatusInput.value).toBe('want_to_watch');
+
+            ModalView.openDetailsModal({
+                media_type: 'tv',
+                id: 1396,
+                title: 'Breaking Bad',
+                first_air_date: '2008-01-20'
+            }, null, []);
+            expect(tvStatusInput.value).toBe('watching');
+        });
     });
 });
