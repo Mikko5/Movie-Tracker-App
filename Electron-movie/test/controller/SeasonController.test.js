@@ -16,7 +16,10 @@ jest.mock('../../src/view/SeasonListView.js', () => ({
     resetExpandedSeason: jest.fn(),
     toggleExpandedSeason: jest.fn(),
     renderEpisodeGroupSelector: jest.fn(),
-    setEpisodeGroupSelectDisabled: jest.fn()
+    setEpisodeGroupSelectDisabled: jest.fn(),
+    getSeasonDetailsFormData: jest.fn(),
+    setSeasonFormatInputValue: jest.fn(),
+    syncFormatChipSelection: jest.fn()
 }));
 
 jest.mock('../../src/controller/ModalManager.js', () => ({
@@ -291,5 +294,46 @@ describe('SeasonController', () => {
 
         expect(model.findByEntryId('tv-watching').watchStatus).toBe('watching');
         expect(model.findByEntryId('tv-watching').episodeGroupId).toBe('grp-bluelock');
+    });
+
+    test('handleOpenSeasonDetails & handleSeasonDetailsSubmit save format, isRewatch, and comment with dynamic suggestions', async () => {
+        const s1 = { seasonEntryId: 'tv-bcs:s1', parentEntryId: 'tv-bcs', season_number: 1, name: 'Season 1', watchStatus: 'watched', format: 'Netflix', isRewatch: false, comment: '' };
+        const s2 = { seasonEntryId: 'tv-bcs:s2', parentEntryId: 'tv-bcs', season_number: 2, name: 'Season 2', watchStatus: 'watching', format: '', isRewatch: false, comment: '' };
+        model.setSeasonsForShow('tv-bcs', [s1, s2]);
+
+        window.electronAPI.invoke.mockImplementation((channel, id, updates) => {
+            if (channel === 'db:update-season') {
+                const current = model.getSeasonsForShow('tv-bcs').find(s => s.seasonEntryId === id);
+                return Promise.resolve({ ...current, ...updates });
+            }
+            return Promise.resolve(null);
+        });
+
+        await SeasonController.openForShow(model.findByEntryId('tv-bcs'));
+        SeasonController.handleOpenSeasonDetails('tv-bcs:s2');
+
+        expect(ModalManager.push).toHaveBeenCalledWith('seasonDetails', expect.objectContaining({
+            season: expect.objectContaining({ seasonEntryId: 'tv-bcs:s2' }),
+            suggestions: expect.objectContaining({ showDefaultFormat: 'Netflix' })
+        }));
+
+        SeasonListView.getSeasonDetailsFormData.mockReturnValueOnce({
+            format: 'Netflix',
+            isRewatch: true,
+            comment: 'Even better on rewatch'
+        });
+        await SeasonController.handleSeasonDetailsSubmit({ preventDefault: jest.fn() });
+
+        expect(window.electronAPI.invoke).toHaveBeenCalledWith('db:update-season', 'tv-bcs:s2', {
+            format: 'Netflix',
+            isRewatch: true,
+            comment: 'Even better on rewatch'
+        });
+        expect(model.getSeasonsForShow('tv-bcs')[1]).toMatchObject({
+            format: 'Netflix',
+            isRewatch: true,
+            comment: 'Even better on rewatch'
+        });
+        expect(ModalManager.pop).toHaveBeenCalled();
     });
 });

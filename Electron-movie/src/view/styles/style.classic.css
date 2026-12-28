@@ -1489,7 +1489,7 @@ select option {
 
 .season-title-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
     gap: 8px;
 }
@@ -1976,4 +1976,154 @@ select option {
 .tv-news-dismiss-btn:hover {
     color: #fff;
     background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* --- Season Notes & Format Button, Meta Chips & Modal (Classic) --- */
+.season-details-btn {
+    padding: 7px 14px;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.season-details-btn:hover {
+    color: #fff;
+    border-color: #fff;
+}
+
+.season-details-btn.has-details {
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.season-extra-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 5px;
+    background-color: rgba(20, 24, 28, 0.55);
+    border: 1px solid var(--border-color);
+    font-size: 0.8rem;
+}
+
+.season-format-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background-color: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.season-indicator-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: 2px;
+}
+
+.season-indicator-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    opacity: 0.85;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.season-indicator-icon:hover {
+    opacity: 1;
+    color: #fff;
+}
+
+.season-note-icon {
+    cursor: help;
+}
+
+.season-extra-meta {
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.season-extra-comment {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.45;
+    white-space: pre-wrap;
+}
+
+#season-details-modal {
+    z-index: 1600;
+}
+
+.season-details-modal-content {
+    max-width: 480px;
+}
+
+#season-details-form {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+#season-details-form input[type="text"],
+#season-details-form textarea {
+    padding: 10px 12px;
+    background-color: var(--bg-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.92rem;
+    font-family: var(--font-main);
+    resize: vertical;
+}
+
+.season-format-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.season-format-chip-btn {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    font-size: 0.76rem;
+    cursor: pointer;
+}
+
+.season-format-chip-btn:hover {
+    color: #fff;
+    border-color: #fff;
+}
+
+.season-format-chip-btn.active {
+    background-color: var(--accent-green);
+    border-color: var(--accent-green);
+    color: var(--bg-dark);
+    font-weight: 700;
+}
+
+#season-details-save-btn {
+    background-color: var(--accent-green);
+    color: var(--bg-dark);
+}
+
+#season-details-cancel-btn {
+    background-color: var(--border-color);
+    color: #fff;
 }

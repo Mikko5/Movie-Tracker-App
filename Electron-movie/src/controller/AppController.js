@@ -6,6 +6,7 @@
 
 import * as ApiService from '../model/ApiService.js';
 import * as ModalView from '../view/ModalView.js';
+import * as SeasonListView from '../view/SeasonListView.js';
 import * as PosterGridView from '../view/PosterGridView.js';
 import { initCustomRatingDropdown } from '../view/UIHelpers.js';
 import { movieController } from './MovieController.js';
@@ -101,6 +102,12 @@ const registerModals = () => {
         open: (data) => PosterGridView.openPosterModal(data.posters, data.callback),
         close: () => PosterGridView.closePosterModal(),
         isVisible: () => PosterGridView.isPosterModalVisible()
+    });
+
+    ModalManager.register('seasonDetails', {
+        open: (data) => SeasonListView.openSeasonDetailsModal(data),
+        close: () => SeasonListView.closeSeasonDetailsModal(),
+        isVisible: () => SeasonListView.isSeasonDetailsModalVisible()
     });
 
     ModalManager.register('search', {
@@ -212,6 +219,7 @@ const handleWindowClick = (event) => {
         const syncConfirmModal = elementsRef.syncConfirmModal;
         if (
             ModalView.isDetailsModalVisible() ||
+            SeasonListView.isSeasonDetailsModalVisible() ||
             ModalView.isInfoModalVisible() ||
             ModalView.isDeleteConfirmModalVisible() ||
             ModalView.isSettingsModalVisible() ||

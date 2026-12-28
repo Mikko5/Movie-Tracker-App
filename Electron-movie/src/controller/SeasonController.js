@@ -16,10 +16,16 @@ import { showMessage } from '../view/UIHelpers.js';
 let tvSeasonsList = null;
 let tvEpisodeGroupSelect = null;
 let refreshSeasonsBtn = null;
+let seasonDetailsForm = null;
+let seasonDetailsCloseBtn = null;
+let seasonDetailsCancelBtn = null;
+let seasonFormatInput = null;
+let seasonFormatChips = null;
 let getModel = () => tvShowModel;
 let onShowUpdatedCallback = null;
 
 let activeShowEntryId = null;
+let editingDetailsSeasonEntryId = null;
 let isSyncing = false;
 const seasonPosterCache = new Map();
 const episodeGroupsCache = new Map();
@@ -33,9 +39,15 @@ export const initSeasonController = (elements = {}, hooks = {}) => {
     tvSeasonsList = elements.tvSeasonsList || null;
     tvEpisodeGroupSelect = elements.tvEpisodeGroupSelect || null;
     refreshSeasonsBtn = elements.refreshSeasonsBtn || null;
+    seasonDetailsForm = elements.seasonDetailsForm || null;
+    seasonDetailsCloseBtn = elements.seasonDetailsCloseBtn || null;
+    seasonDetailsCancelBtn = elements.seasonDetailsCancelBtn || null;
+    seasonFormatInput = elements.seasonFormatInput || null;
+    seasonFormatChips = elements.seasonFormatChips || null;
     getModel = hooks.getModel || (() => tvShowModel);
     onShowUpdatedCallback = hooks.onShowUpdated || null;
     activeShowEntryId = null;
+    editingDetailsSeasonEntryId = null;
     isSyncing = false;
 };
 
@@ -511,6 +523,51 @@ export const handleResetSeasonPoster = async (seasonEntryId) => {
 };
 
 /**
+ * Opens the Season Notes & Format sub-modal for a specific season, pre-populated
+ * with dynamic format suggestions from previously entered seasons.
+ * @param {string} seasonEntryId
+ */
+export const handleOpenSeasonDetails = (seasonEntryId) => {
+    const show = getActiveShow();
+    if (!show || !seasonEntryId) return;
+
+    const model = getModel();
+    const season = model.getSeasonsForShow(show.entryId).find(s => s.seasonEntryId === seasonEntryId);
+    if (!season) return;
+
+    const suggestions = typeof model.getFormatSuggestions === 'function'
+        ? model.getFormatSuggestions(show.entryId)
+        : { allSuggestions: [], userHistory: [], showDefaultFormat: '' };
+
+    editingDetailsSeasonEntryId = seasonEntryId;
+    ModalManager.push('seasonDetails', { show, season, suggestions });
+};
+
+/**
+ * Persists format, rewatch flag, and comment from the Season Notes & Format modal.
+ * @param {Event} event
+ */
+export const handleSeasonDetailsSubmit = async (event) => {
+    if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+    }
+    if (!editingDetailsSeasonEntryId) return null;
+
+    const formData = SeasonListView.getSeasonDetailsFormData();
+    const updated = await handleFieldChange(editingDetailsSeasonEntryId, {
+        format: formData.format,
+        isRewatch: formData.isRewatch,
+        comment: formData.comment
+    });
+    if (updated) {
+        editingDetailsSeasonEntryId = null;
+        ModalManager.pop();
+        showMessage(`${updated.name} details saved!`, 'success');
+    }
+    return updated;
+};
+
+/**
  * Wires delegated event listeners for Refresh Seasons and inline Season rows.
  */
 export const setupEventListeners = () => {
@@ -526,6 +583,36 @@ export const setupEventListeners = () => {
             if (show) {
                 syncSeasonsFromTmdb(show, { notify: true });
             }
+        });
+    }
+
+    if (seasonDetailsForm) {
+        seasonDetailsForm.addEventListener('submit', (event) => {
+            handleSeasonDetailsSubmit(event);
+        });
+    }
+    if (seasonDetailsCloseBtn) {
+        seasonDetailsCloseBtn.addEventListener('click', () => {
+            editingDetailsSeasonEntryId = null;
+            ModalManager.pop();
+        });
+    }
+    if (seasonDetailsCancelBtn) {
+        seasonDetailsCancelBtn.addEventListener('click', () => {
+            editingDetailsSeasonEntryId = null;
+            ModalManager.pop();
+        });
+    }
+    if (seasonFormatChips) {
+        seasonFormatChips.addEventListener('click', (event) => {
+            const chip = event.target.closest('.season-format-chip-btn');
+            if (!chip) return;
+            SeasonListView.setSeasonFormatInputValue(chip.dataset.format || '');
+        });
+    }
+    if (seasonFormatInput) {
+        seasonFormatInput.addEventListener('input', (event) => {
+            SeasonListView.syncFormatChipSelection(event.target.value);
         });
     }
 
@@ -568,6 +655,14 @@ export const setupEventListeners = () => {
         if (resetPosterBtn) {
             event.stopPropagation();
             await handleResetSeasonPoster(resetPosterBtn.dataset.seasonEntryId);
+            return;
+        }
+
+        // Notes & Format details modal button
+        const detailsBtn = event.target.closest('.season-details-btn');
+        if (detailsBtn) {
+            event.stopPropagation();
+            handleOpenSeasonDetails(detailsBtn.dataset.seasonEntryId);
             return;
         }
 

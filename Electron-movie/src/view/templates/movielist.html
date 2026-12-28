@@ -428,6 +428,34 @@
         </div>
     </div>
 
+    <!-- Season Notes & Format Modal -->
+    <div id="season-details-modal" class="modal">
+        <div class="modal-content season-details-modal-content">
+            <span class="close-btn season-details-close-btn">&times;</span>
+            <h2 id="season-details-modal-title">Season Details</h2>
+            <form id="season-details-form">
+                <div class="form-group">
+                    <label for="season-format-input">Watched on (Format):</label>
+                    <input type="text" list="season-formats" id="season-format-input" placeholder="e.g., Netflix, Prime, Apple TV+" autocomplete="off">
+                    <datalist id="season-formats"></datalist>
+                    <div id="season-format-chips" class="season-format-chips"></div>
+                </div>
+                <div class="form-group checkbox-group">
+                    <input type="checkbox" id="season-rewatch-checkbox">
+                    <label for="season-rewatch-checkbox">This is a rewatch</label>
+                </div>
+                <div class="form-group">
+                    <label for="season-comment-input">Comments:</label>
+                    <textarea id="season-comment-input" rows="4" placeholder="Add notes or comments about this season..."></textarea>
+                </div>
+                <div class="modal-buttons">
+                    <button type="button" id="season-details-cancel-btn">Cancel</button>
+                    <button type="submit" id="season-details-save-btn">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Letterboxd Sync Confirmation Modal -->
     <div id="sync-confirm-modal" class="modal">
         <div class="modal-content" style="max-width: 520px;">

@@ -39,6 +39,12 @@ jest.mock('../../src/view/PosterGridView.js', () => ({
     isPosterModalVisible: jest.fn(() => false)
 }));
 
+jest.mock('../../src/view/SeasonListView.js', () => ({
+    openSeasonDetailsModal: jest.fn(),
+    closeSeasonDetailsModal: jest.fn(),
+    isSeasonDetailsModalVisible: jest.fn(() => false)
+}));
+
 jest.mock('../../src/view/UIHelpers.js', () => ({
     showMessage: jest.fn(),
     showDetailsModalMessage: jest.fn(),

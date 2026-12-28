@@ -151,4 +151,24 @@ describe('TvShowModel & MediaModel', () => {
         model.deleteItem('tv-cache');
         expect(model.compositeCache.has('tv-cache')).toBe(false);
     });
+
+    test('getFormatSuggestions prioritizes current show formats, then most-used library formats, then defaults', () => {
+        model.setSeasonsForShow('show-a', [
+            { seasonEntryId: 'show-a:s1', season_number: 1, format: 'Apple TV+' },
+            { seasonEntryId: 'show-a:s2', season_number: 2, format: 'apple tv+' }
+        ]);
+        model.setSeasonsForShow('show-b', [
+            { seasonEntryId: 'show-b:s1', season_number: 1, format: 'Crunchyroll' },
+            { seasonEntryId: 'show-b:s2', season_number: 2, format: 'Crunchyroll' },
+            { seasonEntryId: 'show-b:s3', season_number: 3, format: 'Videoland' }
+        ]);
+
+        const forShowA = model.getFormatSuggestions('show-a');
+        expect(forShowA.showDefaultFormat).toBe('Apple TV+');
+        expect(forShowA.userHistory).toEqual(['Apple TV+', 'Crunchyroll', 'Videoland']);
+        expect(forShowA.allSuggestions.slice(0, 3)).toEqual(['Apple TV+', 'Crunchyroll', 'Videoland']);
+        expect(forShowA.allSuggestions).toContain('Netflix');
+        // No case-insensitive duplicates
+        expect(forShowA.allSuggestions.filter(f => f.toLowerCase() === 'apple tv+')).toHaveLength(1);
+    });
 });

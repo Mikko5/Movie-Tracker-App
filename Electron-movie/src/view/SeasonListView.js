@@ -16,6 +16,13 @@ let tvSeasonsProgressText = null;
 let tvSeasonsProgressFill = null;
 let tvSeasonsList = null;
 let tvEpisodeGroupSelect = null;
+let seasonDetailsModal = null;
+let seasonDetailsModalTitle = null;
+let seasonFormatInput = null;
+let seasonFormatsDatalist = null;
+let seasonFormatChips = null;
+let seasonRewatchCheckbox = null;
+let seasonCommentInput = null;
 
 let expandedSeasonEntryId = null;
 
@@ -29,6 +36,13 @@ export const initSeasonListView = (elements = {}) => {
     tvSeasonsProgressFill = elements.tvSeasonsProgressFill || null;
     tvSeasonsList = elements.tvSeasonsList || null;
     tvEpisodeGroupSelect = elements.tvEpisodeGroupSelect || null;
+    seasonDetailsModal = elements.seasonDetailsModal || null;
+    seasonDetailsModalTitle = elements.seasonDetailsModalTitle || null;
+    seasonFormatInput = elements.seasonFormatInput || null;
+    seasonFormatsDatalist = elements.seasonFormatsDatalist || null;
+    seasonFormatChips = elements.seasonFormatChips || null;
+    seasonRewatchCheckbox = elements.seasonRewatchCheckbox || null;
+    seasonCommentInput = elements.seasonCommentInput || null;
 };
 
 /**
@@ -183,7 +197,29 @@ const buildSeasonEditorDrawer = (season) => {
     grid.append(ratingGroup, startGroup, finishGroup);
     drawer.appendChild(grid);
 
-    // Poster customization row (Fetch Poster button ONLY — no raw URL text input)
+    // Subtle read-only summary inside the expanded drawer when Format / Rewatch / Comment is set
+    if (season.format || season.isRewatch || season.comment) {
+        const metaParts = [];
+        if (season.format) metaParts.push(season.format);
+        if (season.isRewatch) metaParts.push('Rewatch');
+        const extraSummary = document.createElement('div');
+        extraSummary.className = 'season-extra-summary';
+        if (metaParts.length > 0) {
+            const metaLine = document.createElement('span');
+            metaLine.className = 'season-extra-meta';
+            metaLine.textContent = metaParts.join(' · ');
+            extraSummary.appendChild(metaLine);
+        }
+        if (season.comment) {
+            const commentLine = document.createElement('p');
+            commentLine.className = 'season-extra-comment';
+            commentLine.textContent = season.comment;
+            extraSummary.appendChild(commentLine);
+        }
+        drawer.appendChild(extraSummary);
+    }
+
+    // Poster & extra details actions row (Fetch Poster button ONLY — no raw URL text input)
     const actionsRow = document.createElement('div');
     actionsRow.className = 'season-editor-actions';
 
@@ -205,6 +241,14 @@ const buildSeasonEditorDrawer = (season) => {
         resetPosterBtn.textContent = 'Reset Poster';
         posterActions.appendChild(resetPosterBtn);
     }
+
+    const hasExtraDetails = Boolean(season.format || season.isRewatch || season.comment);
+    const detailsBtn = document.createElement('button');
+    detailsBtn.type = 'button';
+    detailsBtn.className = `season-details-btn${hasExtraDetails ? ' has-details' : ''}`;
+    detailsBtn.dataset.seasonEntryId = season.seasonEntryId;
+    detailsBtn.textContent = hasExtraDetails ? 'Notes & Format •' : 'Notes & Format';
+    posterActions.appendChild(detailsBtn);
 
     const autoSaveHint = document.createElement('span');
     autoSaveHint.className = 'season-autosave-hint';
@@ -233,6 +277,24 @@ export const formatUpcomingSeasonReleaseText = (season) => {
         return `This season will release in ${raw}`;
     }
     return 'Release date not announced yet';
+};
+
+const createRewatchIconEl = () => {
+    const span = document.createElement('span');
+    span.className = 'season-indicator-icon season-rewatch-icon';
+    span.title = 'Rewatch';
+    span.setAttribute('aria-label', 'Rewatch');
+    span.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"></path><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><path d="M7 22l-4-4 4-4"></path><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>`;
+    return span;
+};
+
+const createNoteIconEl = (commentText) => {
+    const span = document.createElement('span');
+    span.className = 'season-indicator-icon season-note-icon';
+    span.title = commentText;
+    span.setAttribute('aria-label', 'Season note');
+    span.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="14" y2="18"></line></svg>`;
+    return span;
 };
 
 /**
@@ -354,6 +416,14 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
         metaSpan.textContent = [airYear, epText].filter(Boolean).join(' · ');
 
         titleRow.append(titleEl, metaSpan);
+
+        if (season.format) {
+            const formatPill = document.createElement('span');
+            formatPill.className = 'season-format-pill';
+            formatPill.textContent = season.format;
+            titleRow.appendChild(formatPill);
+        }
+
         mainInfo.appendChild(titleRow);
 
         const subRow = document.createElement('div');
@@ -378,6 +448,18 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
                 : (season.watchStatus === 'watching' ? 'Ongoing' : '?');
             datesSpan.textContent = `${startText} → ${finishText}`;
             subRow.appendChild(datesSpan);
+        }
+
+        if (season.isRewatch || season.comment) {
+            const iconsWrap = document.createElement('span');
+            iconsWrap.className = 'season-indicator-icons';
+            if (season.isRewatch) {
+                iconsWrap.appendChild(createRewatchIconEl());
+            }
+            if (season.comment) {
+                iconsWrap.appendChild(createNoteIconEl(season.comment));
+            }
+            subRow.appendChild(iconsWrap);
         }
 
         if (subRow.childNodes.length > 0) {
@@ -419,3 +501,99 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
 
     tvSeasonsList.appendChild(fragment);
 };
+
+/**
+ * Updates active visual state of quick-pick format chips to match current input text.
+ * @param {string} currentValue
+ */
+export const syncFormatChipSelection = (currentValue = '') => {
+    if (!seasonFormatChips) return;
+    const normalized = String(currentValue || '').trim().toLowerCase();
+    const chips = seasonFormatChips.querySelectorAll('.season-format-chip-btn');
+    chips.forEach((chip) => {
+        const isSelected = normalized !== '' && chip.dataset.format.toLowerCase() === normalized;
+        chip.classList.toggle('active', isSelected);
+        chip.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    });
+};
+
+/**
+ * Opens the Season Notes & Format sub-modal populated with current season values
+ * and dynamic format autocomplete suggestions from previously entered seasons.
+ * @param {{ show: Object, season: Object, suggestions?: { allSuggestions?: Array<string>, userHistory?: Array<string>, showDefaultFormat?: string } }} data
+ */
+export const openSeasonDetailsModal = (data = {}) => {
+    if (!seasonDetailsModal) return;
+    const { show = {}, season = {}, suggestions = {} } = data;
+    const allSuggestions = Array.isArray(suggestions.allSuggestions) ? suggestions.allSuggestions : [];
+    const userHistory = Array.isArray(suggestions.userHistory) ? suggestions.userHistory : [];
+    const showDefaultFormat = suggestions.showDefaultFormat || '';
+
+    if (seasonDetailsModalTitle) {
+        const seasonName = season.name || `Season ${season.season_number}`;
+        seasonDetailsModalTitle.textContent = show.title ? `${show.title} — ${seasonName}` : seasonName;
+    }
+
+    if (seasonFormatsDatalist) {
+        seasonFormatsDatalist.innerHTML = '';
+        allSuggestions.forEach((fmt) => {
+            const opt = document.createElement('option');
+            opt.value = fmt;
+            seasonFormatsDatalist.appendChild(opt);
+        });
+    }
+
+    if (seasonFormatInput) {
+        seasonFormatInput.value = season.format || '';
+        seasonFormatInput.placeholder = showDefaultFormat
+            ? `e.g., ${showDefaultFormat}`
+            : 'e.g., Netflix, Prime, Apple TV+';
+    }
+
+    if (seasonFormatChips) {
+        seasonFormatChips.innerHTML = '';
+        const chipList = (userHistory.length > 0 ? userHistory : allSuggestions).slice(0, 8);
+        chipList.forEach((fmt) => {
+            const chipBtn = document.createElement('button');
+            chipBtn.type = 'button';
+            chipBtn.className = 'season-format-chip-btn';
+            chipBtn.dataset.format = fmt;
+            chipBtn.textContent = fmt;
+            seasonFormatChips.appendChild(chipBtn);
+        });
+        syncFormatChipSelection(season.format || '');
+    }
+
+    if (seasonRewatchCheckbox) {
+        seasonRewatchCheckbox.checked = Boolean(season.isRewatch);
+    }
+
+    if (seasonCommentInput) {
+        seasonCommentInput.value = season.comment || '';
+    }
+
+    seasonDetailsModal.style.display = 'block';
+};
+
+export const closeSeasonDetailsModal = () => {
+    if (seasonDetailsModal) {
+        seasonDetailsModal.style.display = 'none';
+    }
+};
+
+export const isSeasonDetailsModalVisible = () => {
+    return Boolean(seasonDetailsModal && seasonDetailsModal.style.display === 'block');
+};
+
+export const setSeasonFormatInputValue = (value) => {
+    if (seasonFormatInput) {
+        seasonFormatInput.value = value || '';
+    }
+    syncFormatChipSelection(value || '');
+};
+
+export const getSeasonDetailsFormData = () => ({
+    format: seasonFormatInput ? seasonFormatInput.value.trim() : '',
+    isRewatch: seasonRewatchCheckbox ? Boolean(seasonRewatchCheckbox.checked) : false,
+    comment: seasonCommentInput ? seasonCommentInput.value.trim() : ''
+});

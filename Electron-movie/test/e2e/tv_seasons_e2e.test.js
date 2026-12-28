@@ -295,7 +295,46 @@ async function runTests() {
         await page.click('#poster-modal .poster-item');
         await page.waitForSelector('.season-reset-poster-btn', { state: 'visible' });
         assert.strictEqual(DatabaseService.getSeasonsByShow('e2e-bcs')[0].customPoster, '/bcs-s1-alt.jpg');
-        console.log('✅ TEST 4 PASS: Inline editor auto-saved rating & custom season poster with no URL text field or Save button');
+
+        // Open Notes & Format modal via button right next to Fetch Poster -> save Format, Rewatch & Comment
+        await page.click('.season-details-btn[data-season-entry-id="e2e-bcs:s1"]');
+        await page.waitForSelector('#season-details-modal', { state: 'visible' });
+        await page.fill('#season-format-input', 'Apple TV+');
+        await page.check('#season-rewatch-checkbox');
+        await page.fill('#season-comment-input', 'Brilliant first season');
+        await page.click('#season-details-save-btn');
+        await page.waitForSelector('#season-details-modal', { state: 'hidden' });
+
+        const s1Updated = DatabaseService.getSeasonsByShow('e2e-bcs')[0];
+        assert.strictEqual(s1Updated.format, 'Apple TV+');
+        assert.strictEqual(s1Updated.isRewatch, true);
+        assert.strictEqual(s1Updated.comment, 'Brilliant first season');
+        // Option 1 layout: Format pill on Line 1, subtle Rewatch & Letterboxd-lines Note icons on Line 2
+        assert.strictEqual(await page.textContent('.season-row[data-season-entry-id="e2e-bcs:s1"] .season-title-row .season-format-pill'), 'Apple TV+');
+        assert.strictEqual(await page.locator('.season-row[data-season-entry-id="e2e-bcs:s1"] .season-sub-info .season-rewatch-icon svg').count(), 1);
+        assert.strictEqual(await page.locator('.season-row[data-season-entry-id="e2e-bcs:s1"] .season-sub-info .season-note-icon svg').count(), 1);
+        assert.strictEqual(
+            await page.locator('.season-row[data-season-entry-id="e2e-bcs:s1"] .season-sub-info .season-note-icon').getAttribute('title'),
+            'Brilliant first season'
+        );
+        assert.strictEqual(await page.textContent('.season-row[data-season-entry-id="e2e-bcs:s1"] .season-extra-comment'), 'Brilliant first season');
+
+        // Expand Season 2 and open Notes & Format -> verify "Apple TV+" auto-populates first in datalist & quick-pick chips
+        await page.click('.season-row-header[data-season-entry-id="e2e-bcs:s2"]');
+        await page.waitForSelector('.season-details-btn[data-season-entry-id="e2e-bcs:s2"]', { state: 'visible' });
+        await page.click('.season-details-btn[data-season-entry-id="e2e-bcs:s2"]');
+        await page.waitForSelector('#season-details-modal', { state: 'visible' });
+        const firstDatalistVal = await page.locator('#season-formats option').first().getAttribute('value');
+        assert.strictEqual(firstDatalistVal, 'Apple TV+');
+        await page.click('#season-format-chips .season-format-chip-btn[data-format="Apple TV+"]');
+        assert.strictEqual(await page.locator('#season-format-input').inputValue(), 'Apple TV+');
+        await page.click('#season-details-save-btn');
+        await page.waitForSelector('#season-details-modal', { state: 'hidden' });
+        assert.strictEqual(DatabaseService.getSeasonsByShow('e2e-bcs')[1].format, 'Apple TV+');
+        // Re-expand Season 1 so Test 6's Reset Poster button is visible
+        await page.click('.season-row-header[data-season-entry-id="e2e-bcs:s1"]');
+        await page.waitForSelector('.season-reset-poster-btn', { state: 'visible' });
+        console.log('✅ TEST 4 PASS: Inline editor & Notes & Format modal saved rating, poster, format (with autofill chips), rewatch, and comment');
 
         // 5. Refresh Seasons pulls new Season 3 WITHOUT overwriting S1 customPoster/rating/dates
         await page.click('#refresh-seasons-btn');

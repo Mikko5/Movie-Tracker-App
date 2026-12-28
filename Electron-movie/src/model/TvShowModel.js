@@ -123,6 +123,67 @@ export class TvShowModel extends MediaModel {
     }
 
     /**
+     * Builds dynamic Format autofill suggestions from all previously entered TV seasons:
+     *   1. Formats already used on other seasons of the same show (first)
+     *   2. Most frequently used formats across all tracked TV seasons
+     *   3. Common streaming/platform defaults for any not already present
+     * @param {string|null} [parentEntryId=null]
+     * @returns {{ allSuggestions: Array<string>, userHistory: Array<string>, showDefaultFormat: string }}
+     */
+    getFormatSuggestions(parentEntryId = null) {
+        const DEFAULT_FORMATS = ['Netflix', 'Prime', 'Disney+', 'HBO', 'Apple TV+', 'NPO Start', 'Crunchyroll', 'Online', 'TV'];
+
+        // Count global frequency per normalized key, preserving most-common display casing
+        const freqByKey = new Map();
+        const labelByKey = new Map();
+        const showKeys = [];
+        const showKeySet = new Set();
+
+        for (const [showId, seasons] of this.seasonsByShow.entries()) {
+            if (!Array.isArray(seasons)) continue;
+            for (const season of seasons) {
+                const raw = season && typeof season.format === 'string' ? season.format.trim() : '';
+                if (!raw) continue;
+                const key = raw.toLowerCase();
+                freqByKey.set(key, (freqByKey.get(key) || 0) + 1);
+                if (!labelByKey.has(key)) {
+                    labelByKey.set(key, raw);
+                }
+                if (parentEntryId && showId === parentEntryId && !showKeySet.has(key)) {
+                    showKeySet.add(key);
+                    showKeys.push(key);
+                }
+            }
+        }
+
+        const otherUserKeys = Array.from(freqByKey.keys())
+            .filter(key => !showKeySet.has(key))
+            .sort((a, b) => {
+                const diff = (freqByKey.get(b) || 0) - (freqByKey.get(a) || 0);
+                return diff !== 0 ? diff : labelByKey.get(a).localeCompare(labelByKey.get(b));
+            });
+
+        const orderedUserKeys = [...showKeys, ...otherUserKeys];
+        const userHistory = orderedUserKeys.map(key => labelByKey.get(key));
+
+        const seen = new Set(orderedUserKeys);
+        const allSuggestions = [...userHistory];
+        for (const def of DEFAULT_FORMATS) {
+            const key = def.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                allSuggestions.push(def);
+            }
+        }
+
+        return {
+            allSuggestions,
+            userHistory,
+            showDefaultFormat: showKeys.length > 0 ? labelByKey.get(showKeys[0]) : ''
+        };
+    }
+
+    /**
      * Returns a cached Composite node for a TV show and its regular seasons,
      * rebuilding automatically when the show or season snapshot changes.
      * @param {string|Object} showOrEntryId

@@ -154,6 +154,18 @@ const getDOMElements = () => {
         posterGrid: document.getElementById('poster-grid'),
         posterCloseBtn: document.querySelector('.poster-close-btn'),
 
+        // Season Notes & Format modal
+        seasonDetailsModal: document.getElementById('season-details-modal'),
+        seasonDetailsModalTitle: document.getElementById('season-details-modal-title'),
+        seasonDetailsForm: document.getElementById('season-details-form'),
+        seasonDetailsCloseBtn: document.querySelector('.season-details-close-btn'),
+        seasonDetailsCancelBtn: document.getElementById('season-details-cancel-btn'),
+        seasonFormatInput: document.getElementById('season-format-input'),
+        seasonFormatsDatalist: document.getElementById('season-formats'),
+        seasonFormatChips: document.getElementById('season-format-chips'),
+        seasonRewatchCheckbox: document.getElementById('season-rewatch-checkbox'),
+        seasonCommentInput: document.getElementById('season-comment-input'),
+
         // Letterboxd Sync & Bulk Import
         letterboxdUsernameInput: document.getElementById('letterboxd-username-input'),
         saveLetterboxdBtn: document.getElementById('save-letterboxd-btn'),
