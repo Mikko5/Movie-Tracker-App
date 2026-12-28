@@ -60,18 +60,30 @@ describe('MediaComposite', () => {
         ]);
         expect(demotedFromWatching.deriveShowStatus()).toBe('want_to_watch');
 
-        // Manual Paused / Dropped preserved on metadata refresh (preserveHoldStates) and when 0 seasons watched
+        // Manual Paused / Dropped are NEVER changed by season updates or refreshes (must be changed on the show itself)
         const droppedPartial = new TvShowComposite({ entryId: 'tv-1', watchStatus: 'dropped' }, [
             { season_number: 1, watchStatus: 'watched' },
-            { season_number: 2, watchStatus: 'not_watched' }
+            { season_number: 2, watchStatus: 'watching' }
         ]);
-        expect(droppedPartial.deriveShowStatus('dropped', { preserveHoldStates: true })).toBe('dropped');
-        expect(droppedPartial.deriveShowStatus('dropped')).toBe('watching');
+        expect(droppedPartial.deriveShowStatus('dropped')).toBe('dropped');
+
+        const pausedAllWatched = new TvShowComposite({ entryId: 'tv-1', watchStatus: 'paused' }, [
+            { season_number: 1, watchStatus: 'watched' }
+        ]);
+        expect(pausedAllWatched.deriveShowStatus('paused')).toBe('paused');
 
         const pausedZero = new TvShowComposite({ entryId: 'tv-1', watchStatus: 'paused' }, [
             { season_number: 1, watchStatus: 'not_watched' }
         ]);
         expect(pausedZero.deriveShowStatus('paused')).toBe('paused');
+
+        // An already-Watched show stays Watched even if some seasons are Not Watched (e.g. toggling seasons or switching groupings)
+        const alreadyWatchedPartial = new TvShowComposite({ entryId: 'tv-1', watchStatus: 'watched' }, [
+            { season_number: 1, watchStatus: 'watched' },
+            { season_number: 2, watchStatus: 'not_watched' },
+            { season_number: 3, watchStatus: 'watched' }
+        ]);
+        expect(alreadyWatchedPartial.deriveShowStatus('watched')).toBe('watched');
     });
 
     test('uses manual Show Rating when set, otherwise falls back to average of rated seasons', () => {

@@ -217,8 +217,8 @@ describe('SeasonController', () => {
         expect(updatedShow.episodeGroupId).toBe('grp-seasons');
         expect(updatedShow.episodeGroupName).toBe('Seasons');
         expect(updatedShow.number_of_seasons).toBe(2);
-        // Adding unwatched Season 2 rolls status from watched -> watching
-        expect(updatedShow.watchStatus).toBe('watching');
+        // Switching grouping on a Watched show keeps it Watched even when an unwatched season appears
+        expect(updatedShow.watchStatus).toBe('watched');
         expect(model.getSeasonsForShow('tv-kaiju')).toHaveLength(2);
         expect(window.electronAPI.invoke).toHaveBeenCalledWith(
             'db:sync-seasons',

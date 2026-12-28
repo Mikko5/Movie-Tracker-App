@@ -132,21 +132,19 @@ export class TvShowComposite extends MediaNode {
     }
 
     /**
-     * Derives the suggested parent TV show status from child seasons while
-     * respecting manual hold states (Paused / Dropped) during metadata refreshes
-     * or when all seasons are unwatched.
+     * Derives the suggested parent TV show status from child seasons:
+     * - Manual hold states (Paused / Dropped) are NEVER changed by season updates, refreshes, or grouping switches.
+     * - An already-Watched show stays Watched whenever >=1 season is Watched and none are Watching
+     *   (including when switching groupings, refreshing seasons, or toggling individual seasons).
      * @param {string|null} [currentStatus=null]
-     * @param {{ preserveHoldStates?: boolean }} [options={}]
      * @returns {'watching'|'watched'|'want_to_watch'|'paused'|'dropped'}
      */
-    deriveShowStatus(currentStatus = null, options = {}) {
+    deriveShowStatus(currentStatus = null) {
         const existing = currentStatus || this.getStatus();
-        const isHoldState = existing === 'paused' || existing === 'dropped';
-
-        if (this.children.length === 0) {
+        if (existing === 'paused' || existing === 'dropped') {
             return existing;
         }
-        if (options && options.preserveHoldStates && isHoldState) {
+        if (this.children.length === 0) {
             return existing;
         }
 
@@ -160,12 +158,12 @@ export class TvShowComposite extends MediaNode {
             return 'watched';
         }
         if (watchedCount > 0) {
+            if (existing === 'watched') {
+                return 'watched';
+            }
             return 'watching';
         }
-        // Preserve manual Paused / Dropped when 0 seasons are watched; otherwise roll to Want to Watch
-        if (isHoldState) {
-            return existing;
-        }
+        // All tracked regular seasons are Not Watched -> Want to Watch
         return 'want_to_watch';
     }
 

@@ -282,7 +282,7 @@ async function runTests() {
         const kaijuDb = DatabaseService.getMediaById('e2e-kaiju');
         const kaijuSeasons = DatabaseService.getSeasonsByShow('e2e-kaiju');
         assert.strictEqual(kaijuDb.episodeGroupId, 'grp-kaiju-seasons');
-        assert.strictEqual(kaijuDb.watchStatus, 'watching'); // S1 watched + S2 not_watched -> watching
+        assert.strictEqual(kaijuDb.watchStatus, 'watched'); // stays Watched when switching grouping adds unwatched S2
         assert.strictEqual(kaijuSeasons.length, 2);
         assert.strictEqual(kaijuSeasons[0].episode_count, 12);
         assert.strictEqual(kaijuSeasons[0].watchStatus, 'watched'); // preserved!

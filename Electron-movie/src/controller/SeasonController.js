@@ -203,7 +203,7 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
         model.updateItem(show.entryId, updatedShow);
 
         const composite = model.getComposite(updatedShow);
-        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus, { preserveHoldStates: true });
+        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
         if (derivedStatus !== updatedShow.watchStatus) {
             updatedShow = { ...updatedShow, watchStatus: derivedStatus };
             model.updateItem(show.entryId, updatedShow);
@@ -334,9 +334,9 @@ export const handleEpisodeGroupChange = async (newGroupId) => {
         };
         model.updateItem(show.entryId, updatedShow);
 
-        // Re-derive show status from new season set (preserving manual Paused / Dropped)
+        // Re-derive show status from new season set (Paused, Dropped, and Watched stay preserved)
         const composite = model.getComposite(updatedShow);
-        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus, { preserveHoldStates: true });
+        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
         if (derivedStatus !== updatedShow.watchStatus) {
             updatedShow = { ...updatedShow, watchStatus: derivedStatus };
             model.updateItem(show.entryId, updatedShow);
@@ -399,7 +399,7 @@ export const handleStatusChange = async (seasonEntryId, newStatus) => {
     const updatedSeason = await model.persistUpdateSeason(show.entryId, seasonEntryId, patch, showMessage);
     if (!updatedSeason) return null;
 
-    // Composite status rollup to parent TV show (preserves manual overrides when 0 seasons started)
+    // Composite status rollup to parent TV show (never overrides manual Paused/Dropped or demotes Watched)
     let latestShow = model.findByEntryId(show.entryId) || show;
     const composite = model.getComposite(latestShow);
     const derivedStatus = composite.deriveShowStatus(latestShow.watchStatus);
