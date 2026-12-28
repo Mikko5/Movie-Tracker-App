@@ -123,11 +123,12 @@ describe('SeasonController', () => {
         expect(model.findByEntryId('tv-bcs').watchStatus).toBe('watching');
         expect(onShowUpdated).toHaveBeenCalled();
 
-        // 2. Mark S1 & S2 watched -> auto-fills finishDate, show status rolls up to watched
+        // 2. Mark S1 (watching -> watched) auto-fills finishDate; S2 (not_watched -> watched) leaves finishDate blank
         await SeasonController.handleStatusChange('tv-bcs:s1', 'watched');
         await SeasonController.handleStatusChange('tv-bcs:s2', 'watched');
         expect(model.findByEntryId('tv-bcs').watchStatus).toBe('watched');
-        expect(model.getSeasonsForShow('tv-bcs')[1].finishDate).toBe(today);
+        expect(model.getSeasonsForShow('tv-bcs')[0].finishDate).toBe(today);
+        expect(model.getSeasonsForShow('tv-bcs')[1].finishDate).toBe('');
     });
 
     test('handleFetchSeasonPoster opens poster picker and auto-saves chosen poster, and reset clears it', async () => {

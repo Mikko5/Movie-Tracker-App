@@ -385,11 +385,14 @@ export const handleStatusChange = async (seasonEntryId, newStatus) => {
     const today = new Date().toISOString().split('T')[0];
     const patch = { watchStatus: newStatus };
 
-    // Smart auto-fill only when date is currently blank
+    // Smart auto-fill only when date is currently blank:
+    // - Start Date auto-fills when switching to Watching
+    // - Finish Date auto-fills ONLY when finishing a season (Watching -> Watched);
+    //   clicking Not Watched -> Watched leaves Finish Date blank for backfilling old seasons
     if (newStatus === 'watching' && !season.startDate) {
         patch.startDate = today;
     }
-    if (newStatus === 'watched' && !season.finishDate) {
+    if (newStatus === 'watched' && season.watchStatus === 'watching' && !season.finishDate) {
         patch.finishDate = today;
     }
 

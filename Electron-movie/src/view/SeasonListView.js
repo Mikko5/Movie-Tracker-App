@@ -317,7 +317,9 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
             const datesSpan = document.createElement('span');
             datesSpan.className = 'season-dates-summary';
             const startText = season.startDate ? formatDateDMY(season.startDate) : '?';
-            const finishText = season.finishDate ? formatDateDMY(season.finishDate) : 'Ongoing';
+            const finishText = season.finishDate
+                ? formatDateDMY(season.finishDate)
+                : (season.watchStatus === 'watching' ? 'Ongoing' : '?');
             datesSpan.textContent = `${startText} → ${finishText}`;
             subRow.appendChild(datesSpan);
         }
