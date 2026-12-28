@@ -1171,6 +1171,8 @@ select option {
     cursor: pointer;
     border-radius: var(--radius-sm);
     overflow: hidden;
+    aspect-ratio: 2 / 3;
+    background: var(--bg-elevated);
     border: 2px solid transparent;
     transition: border-color 0.15s ease, transform 0.15s ease;
 }

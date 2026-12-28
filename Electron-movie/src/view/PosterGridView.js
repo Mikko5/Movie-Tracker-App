@@ -2,8 +2,8 @@
  * PosterGridView - Handles the poster selection grid modal
  */
 
-// Native TMDB w300 resolution (crisp quality, lightweight ~21KB payload)
-const POSTER_THUMBNAIL_URL = 'https://image.tmdb.org/t/p/w300';
+// Native TMDB w185 resolution (crisp 1.35x for ~136px 5-column modal cells, ~50% lighter & ~2x faster than w300)
+const POSTER_THUMBNAIL_URL = 'https://image.tmdb.org/t/p/w185';
 
 // DOM elements
 let posterModal = null;
@@ -68,25 +68,31 @@ export const initPosterGridView = (elements, onClose = null) => {
 export const openPosterModal = (posters, selectCallback) => {
     if (!posterModal || !posterGrid) return;
 
-    allPosters = posters;
+    allPosters = Array.isArray(posters) ? posters : [];
     loadedCount = 0;
+    isLoadingMore = false;
     onPosterSelect = selectCallback;
 
-    // Clear previous content
+    // Clear previous content and show modal before resetting scroll positions
+    // (Chromium ignores scrollTop resets while display is 'none')
     posterGrid.innerHTML = '';
-
-    // Load initial batch
     renderPosterBatch(0, INITIAL_LOAD);
 
-    // Show modal
     posterModal.style.display = 'block';
+    posterGrid.scrollTop = 0;
+    posterModal.scrollTop = 0;
 };
 
 /**
  * Closes the poster modal
  */
 export const closePosterModal = () => {
+    if (posterGrid) {
+        posterGrid.scrollTop = 0;
+        posterGrid.innerHTML = '';
+    }
     if (posterModal) {
+        posterModal.scrollTop = 0;
         posterModal.style.display = 'none';
     }
     allPosters = [];
@@ -111,8 +117,13 @@ const renderPosterBatch = (startIndex, count) => {
         posterItem.dataset.path = posterPath;
 
         const img = document.createElement('img');
-        img.loading = 'lazy';  // Native lazy loading
+        img.width = 185;
+        img.height = 278;
+        img.loading = 'lazy';  // Native lazy loading (effective because .poster-item reserves 2:3 aspect ratio)
         img.decoding = 'async';
+        if ('fetchPriority' in img) {
+            img.fetchPriority = i < 10 ? 'high' : 'low';
+        }
         img.src = `${POSTER_THUMBNAIL_URL}${posterPath}`;
         img.alt = `Poster option ${i + 1}`;
 

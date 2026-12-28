@@ -219,6 +219,27 @@ describe('ModalView', () => {
             infoModal.style.display = 'block';
             expect(ModalView.isInfoModalVisible()).toBe(true);
         });
+
+        test('resets scrollTop when opening a different show/movie, but preserves scroll when re-rendering the same entry', () => {
+            const modalContent = document.createElement('div');
+            modalContent.className = 'modal-content';
+            infoModal.appendChild(modalContent);
+
+            ModalView.openInfoModal({ entryId: 'show-1', media_type: 'tv', title: 'Show 1' });
+            modalContent.scrollTop = 320;
+
+            // Re-rendering same open show (e.g. toggling a season) preserves scroll position
+            ModalView.openInfoModal({ entryId: 'show-1', media_type: 'tv', title: 'Show 1' });
+            expect(modalContent.scrollTop).toBe(320);
+
+            // Closing and opening another show resets scroll back to top
+            ModalView.closeInfoModal();
+            expect(modalContent.scrollTop).toBe(0);
+
+            modalContent.scrollTop = 250;
+            ModalView.openInfoModal({ entryId: 'show-2', media_type: 'tv', title: 'Show 2' });
+            expect(modalContent.scrollTop).toBe(0);
+        });
         
         test('Letterboxd button redirects to TMDB endpoint if id is present', () => {
             const movie = { title: 'Interstellar', id: 157336 };

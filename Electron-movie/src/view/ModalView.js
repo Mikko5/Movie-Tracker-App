@@ -50,6 +50,7 @@ let deleteConfirmMessage = null;
 let settingsModal = null;
 let backupModal = null;
 let searchOverlay = null;
+let lastOpenedInfoEntryId = null;
 
 /**
  * Initialize ModalView with DOM elements.
@@ -259,6 +260,9 @@ export const closeDetailsModal = () => {
  */
 export const openInfoModal = (item, composite = null) => {
     const isTv = Boolean(item && item.media_type === 'tv');
+    const wasVisible = isInfoModalVisible();
+    const nextEntryId = item && item.entryId ? item.entryId : null;
+    const shouldResetScroll = !wasVisible || !nextEntryId || nextEntryId !== lastOpenedInfoEntryId;
     closeInfoPopovers();
     applyMediaScope(infoModal, isTv);
 
@@ -400,6 +404,13 @@ export const openInfoModal = (item, composite = null) => {
     }
 
     infoModal.style.display = 'block';
+    lastOpenedInfoEntryId = nextEntryId;
+    if (shouldResetScroll) {
+        infoModal.scrollTop = 0;
+        if (modalContent) {
+            modalContent.scrollTop = 0;
+        }
+    }
 };
 
 /**
@@ -407,7 +418,15 @@ export const openInfoModal = (item, composite = null) => {
  */
 export const closeInfoModal = () => {
     closeInfoPopovers();
+    lastOpenedInfoEntryId = null;
     if (infoModal) {
+        infoModal.scrollTop = 0;
+        const modalContent = typeof infoModal.querySelector === 'function'
+            ? infoModal.querySelector('.modal-content')
+            : null;
+        if (modalContent) {
+            modalContent.scrollTop = 0;
+        }
         infoModal.style.display = 'none';
     }
 };

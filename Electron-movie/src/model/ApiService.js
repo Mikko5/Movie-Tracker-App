@@ -12,6 +12,14 @@ import {
 
 let tmdbApiKey = null;
 const DIRECT_TMDB_BASE_URL = 'https://api.themoviedb.org/3';
+const postersSessionCache = new Map();
+
+/**
+ * Clears the in-memory session poster cache (useful for tests).
+ */
+export const clearPostersCache = () => {
+    postersSessionCache.clear();
+};
 
 /**
  * Sets the API key for TMDB requests (from .env or local storage)
@@ -51,8 +59,8 @@ export const fetchWithFallback = async (endpointAndQuery) => {
     try {
         proxyResponse = await fetch(proxyUrl, { headers: proxyHeaders });
         // Return immediately on success or standard client errors (e.g. 404).
-        // Allow fallback on 5xx, network errors, or 403 (e.g. proxy not yet deployed with new routes).
-        if (proxyResponse.ok || (proxyResponse.status < 500 && proxyResponse.status !== 403 && proxyResponse.status !== 0)) {
+        // Allow fallback on 5xx, network errors, 403, or 429 rate-limit bursts.
+        if (proxyResponse.ok || (proxyResponse.status < 500 && proxyResponse.status !== 403 && proxyResponse.status !== 429 && proxyResponse.status !== 0)) {
             return proxyResponse;
         }
     } catch (err) {
@@ -270,6 +278,10 @@ export const getAllPosters = async (tmdbId, showMessage, mediaType = 'movie') =>
     }
 
     const endpointType = mediaType === 'tv' ? 'tv' : 'movie';
+    const cacheKey = `${endpointType}:${tmdbId}`;
+    if (postersSessionCache.has(cacheKey)) {
+        return postersSessionCache.get(cacheKey);
+    }
 
     try {
         const posterResponse = await fetchWithFallback(`/${endpointType}/${tmdbId}/images?include_image_language=null%2Cen`);
@@ -279,7 +291,9 @@ export const getAllPosters = async (tmdbId, showMessage, mediaType = 'movie') =>
         
         const data = await posterResponse.json();
         if (data.posters && data.posters.length > 0) {
-            return data.posters.map(p => p.file_path);
+            const paths = data.posters.map(p => p.file_path);
+            postersSessionCache.set(cacheKey, paths);
+            return paths;
         } else {
             showMessage('No posters found.', 'error');
             return null;
@@ -303,6 +317,11 @@ export const getSeasonPosters = async (tmdbId, seasonNumber, showMessage) => {
         return null;
     }
 
+    const cacheKey = `tv:${tmdbId}:s${seasonNumber}`;
+    if (postersSessionCache.has(cacheKey)) {
+        return postersSessionCache.get(cacheKey);
+    }
+
     try {
         const response = await fetchWithFallback(
             `/tv/${tmdbId}/season/${seasonNumber}/images?include_image_language=null%2Cen`
@@ -310,7 +329,9 @@ export const getSeasonPosters = async (tmdbId, seasonNumber, showMessage) => {
         if (response.ok) {
             const data = await response.json();
             if (Array.isArray(data.posters) && data.posters.length > 0) {
-                return data.posters.map(p => p.file_path);
+                const paths = data.posters.map(p => p.file_path);
+                postersSessionCache.set(cacheKey, paths);
+                return paths;
             }
         }
     } catch (error) {
@@ -318,7 +339,11 @@ export const getSeasonPosters = async (tmdbId, seasonNumber, showMessage) => {
     }
 
     // Automatic fallback to main TV show posters when season-specific posters are unavailable
-    return getAllPosters(tmdbId, showMessage, 'tv');
+    const fallback = await getAllPosters(tmdbId, showMessage, 'tv');
+    if (fallback && fallback.length > 0) {
+        postersSessionCache.set(cacheKey, fallback);
+    }
+    return fallback;
 };
 
 /**

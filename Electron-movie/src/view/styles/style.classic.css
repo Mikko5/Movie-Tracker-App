@@ -1080,6 +1080,8 @@ select option {
     cursor: pointer;
     border-radius: 4px;
     overflow: hidden;
+    aspect-ratio: 2 / 3;
+    background-color: var(--bg-dark);
     border: 2px solid transparent;
     transition: all 0.2s ease;
 }
@@ -1092,6 +1094,8 @@ select option {
 .poster-item img {
     width: 100%;
     height: auto;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
     display: block;
 }
 

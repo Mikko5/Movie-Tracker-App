@@ -18,8 +18,8 @@ import * as ApiService from './ApiService.js';
 import { isShowUnreleased, isSeasonUnreleased } from './TmdbAdapter.js';
 
 export const TV_UPDATE_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 hours
-export const MAX_CONCURRENT_CHECKS = 3;
-export const STAGGER_DELAY_MS = 250;
+export const MAX_CONCURRENT_CHECKS = 2;
+export const STAGGER_DELAY_MS = 650; // Keeps background refresh ~25 req/10s (well below Worker's 40/10s cap)
 
 const FINISHED_TMDB_STATUSES = new Set(['ended', 'canceled', 'cancelled']);
 const KNOWN_DATE_RE = /^(\d{4}-\d{2}-\d{2}|\d{4})$/;

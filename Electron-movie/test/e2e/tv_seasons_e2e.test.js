@@ -173,7 +173,16 @@ async function runTests() {
                     status: 200,
                     contentType: 'application/json',
                     body: JSON.stringify({
-                        posters: [{ file_path: '/bcs-s1-alt.jpg' }]
+                        posters: Array.from({ length: 30 }, (_, i) => ({ file_path: i === 0 ? '/bcs-s1-alt.jpg' : `/bcs-s1-${i}.jpg` }))
+                    })
+                });
+            }
+            if (url.includes('/tv/60059/images')) {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        posters: Array.from({ length: 30 }, (_, i) => ({ file_path: `/bcs-show-${i}.jpg` }))
                     })
                 });
             }
@@ -292,9 +301,21 @@ async function runTests() {
 
         await page.click('.season-fetch-poster-btn[data-season-entry-id="e2e-bcs:s1"]');
         await page.waitForSelector('#poster-modal .poster-item', { state: 'visible' });
+        // Scroll poster grid down, select a poster, then open show poster modal and verify scrollTop resets to 0
+        await page.evaluate(() => {
+            const grid = document.getElementById('poster-grid');
+            grid.scrollTop = 400;
+        });
         await page.click('#poster-modal .poster-item');
         await page.waitForSelector('.season-reset-poster-btn', { state: 'visible' });
         assert.strictEqual(DatabaseService.getSeasonsByShow('e2e-bcs')[0].customPoster, '/bcs-s1-alt.jpg');
+
+        await page.click('#info-change-poster-btn');
+        await page.waitForSelector('#poster-modal .poster-item', { state: 'visible' });
+        const reopenedScrollTop = await page.evaluate(() => document.getElementById('poster-grid').scrollTop);
+        assert.strictEqual(reopenedScrollTop, 0, `Expected poster grid scrollTop to reset to 0, got ${reopenedScrollTop}`);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#poster-modal', { state: 'hidden' });
 
         // Open Notes & Format modal via button right next to Fetch Poster -> save Format, Rewatch & Comment
         await page.click('.season-details-btn[data-season-entry-id="e2e-bcs:s1"]');

@@ -79,6 +79,25 @@ describe('PosterGridView', () => {
 
             expect(posterGrid.innerHTML).not.toContain('Old content');
         });
+
+        test('resets scrollTop of both posterGrid and posterModal to 0 when opening for a new show or season', () => {
+            const postersA = Array.from({ length: 40 }, (_, i) => `/a${i}.jpg`);
+            PosterGridView.openPosterModal(postersA, jest.fn());
+            posterGrid.scrollTop = 640;
+            posterModal.scrollTop = 120;
+
+            PosterGridView.closePosterModal();
+            expect(posterGrid.scrollTop).toBe(0);
+            expect(posterModal.scrollTop).toBe(0);
+
+            // Simulate stale scroll before re-opening for a different show
+            posterGrid.scrollTop = 480;
+            posterModal.scrollTop = 90;
+            PosterGridView.openPosterModal(['/b1.jpg', '/b2.jpg'], jest.fn());
+
+            expect(posterGrid.scrollTop).toBe(0);
+            expect(posterModal.scrollTop).toBe(0);
+        });
     });
 
     describe('closePosterModal', () => {

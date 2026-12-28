@@ -99,30 +99,37 @@ const loadEpisodeGroupsForShow = async (show) => {
     const rawGroups = await ApiService.getTvEpisodeGroups(show.id);
     if (!Array.isArray(rawGroups)) return;
 
-    // Enrich up to 5 groups with exact filtered season & episode counts so dropdown labels match reality
+    // Enrich up to 5 groups with exact filtered season & episode counts (max 2 concurrent
+    // so tmdb-proxy sockets stay free for interactive actions like Fetch Poster)
     let enrichedGroups = rawGroups;
     if (rawGroups.length > 0 && typeof ApiService.getTvEpisodeGroupDetails === 'function') {
         const toInspect = rawGroups.slice(0, 5);
-        const inspected = await Promise.all(
-            toInspect.map(async (group) => {
+        const inspected = new Array(toInspect.length);
+        let idx = 0;
+        const worker = async () => {
+            while (idx < toInspect.length) {
+                const i = idx++;
+                const group = toInspect[i];
                 try {
                     const details = await ApiService.getTvEpisodeGroupDetails(group.id);
                     if (details && Array.isArray(details.seasons)) {
                         const filteredCount = details.seasons.length;
                         const filteredEpisodes = details.seasons.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
-                        return {
+                        inspected[i] = {
                             ...group,
                             group_count: filteredCount,
                             episode_count: filteredEpisodes,
                             _seasons: details.seasons
                         };
+                        continue;
                     }
                 } catch (_) {
                     // Fall back to raw group metadata if detail fetch fails
                 }
-                return group;
-            })
-        );
+                inspected[i] = group;
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(2, toInspect.length) }, worker));
         enrichedGroups = [...inspected, ...rawGroups.slice(5)].filter(g => Number(g.group_count) > 0);
     }
 

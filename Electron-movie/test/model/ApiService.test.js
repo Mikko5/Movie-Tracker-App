@@ -10,6 +10,7 @@ describe('ApiService', () => {
     beforeEach(() => {
         mockShowMessage = jest.fn();
         ApiService.setApiKey(null);
+        ApiService.clearPostersCache();
         global.fetch = jest.fn();
     });
 
@@ -473,6 +474,12 @@ describe('ApiService', () => {
 
             const fallbackPosters = await ApiService.getSeasonPosters(60059, 2, mockShowMessage);
             expect(fallbackPosters).toEqual(['/show-fallback.jpg']);
+
+            // Repeated calls hit instant session cache with zero extra network calls
+            const fetchCountBefore = global.fetch.mock.calls.length;
+            expect(await ApiService.getSeasonPosters(60059, 1, mockShowMessage)).toEqual(['/season1-p1.jpg']);
+            expect(await ApiService.getAllPosters(60059, mockShowMessage, 'tv')).toEqual(['/show-fallback.jpg']);
+            expect(global.fetch.mock.calls.length).toBe(fetchCountBefore);
         });
     });
 });
