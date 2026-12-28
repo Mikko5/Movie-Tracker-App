@@ -175,6 +175,7 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
     try {
         let fetchedSeasons = null;
         let fetchedFirstAirDate = null;
+        let fetchedTmdbStatus = null;
         if (show.episodeGroupId && typeof ApiService.getTvEpisodeGroupDetails === 'function') {
             const groupDetails = await ApiService.getTvEpisodeGroupDetails(show.episodeGroupId, showMessage);
             fetchedSeasons = groupDetails && Array.isArray(groupDetails.seasons) ? groupDetails.seasons : null;
@@ -182,6 +183,7 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
             const details = await ApiService.getTvShowDetails(show.id, showMessage);
             fetchedSeasons = details && Array.isArray(details.seasons) ? details.seasons : null;
             fetchedFirstAirDate = details && details.first_air_date ? details.first_air_date : null;
+            fetchedTmdbStatus = details && details.tmdbStatus ? details.tmdbStatus : null;
         }
 
         if (!Array.isArray(fetchedSeasons)) {
@@ -196,21 +198,27 @@ export const syncSeasonsFromTmdb = async (show, options = {}) => {
             return null;
         }
 
-        // Keep parent show's in-memory counts (released seasons only) and premiere date in sync
+        // Keep parent show's in-memory counts (released seasons only), tmdbStatus, and premiere date in sync
         // without altering the user's current watchStatus on refresh
         const releasedSynced = synced.filter(s => !isSeasonUnreleased(s));
         const totalEpisodes = releasedSynced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
         const currentShow = model.findByEntryId(show.entryId) || show;
-        const firstAirDateChanged = Boolean(fetchedFirstAirDate && fetchedFirstAirDate !== currentShow.first_air_date);
+        const nextFirstAirDate = fetchedFirstAirDate || currentShow.first_air_date;
+        const nextTmdbStatus = fetchedTmdbStatus || currentShow.tmdbStatus || '';
+        const metaChanged = nextFirstAirDate !== currentShow.first_air_date ||
+            nextTmdbStatus !== (currentShow.tmdbStatus || '') ||
+            !currentShow.lastSyncedAt;
         const updatedShow = {
             ...currentShow,
-            first_air_date: fetchedFirstAirDate || currentShow.first_air_date,
+            first_air_date: nextFirstAirDate,
+            tmdbStatus: nextTmdbStatus,
+            lastSyncedAt: new Date().toISOString(),
             number_of_seasons: releasedSynced.length > 0 ? releasedSynced.length : currentShow.number_of_seasons,
             number_of_episodes: releasedSynced.length > 0 ? totalEpisodes : currentShow.number_of_episodes
         };
         model.updateItem(show.entryId, updatedShow);
 
-        if (firstAirDateChanged) {
+        if (metaChanged) {
             await model.persistUpdate(show.entryId, updatedShow, showMessage);
         }
 

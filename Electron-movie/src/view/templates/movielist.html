@@ -14,16 +14,19 @@
     <link rel="modulepreload" href="../../model/MovieModel.js">
     <link rel="modulepreload" href="../../model/TvShowModel.js">
     <link rel="modulepreload" href="../../model/ApiService.js">
+    <link rel="modulepreload" href="../../model/TvUpdateService.js">
     <link rel="modulepreload" href="../UIHelpers.js">
     <link rel="modulepreload" href="../MovieListView.js">
     <link rel="modulepreload" href="../ModalView.js">
     <link rel="modulepreload" href="../SeasonListView.js">
+    <link rel="modulepreload" href="../TvNewsView.js">
     <link rel="modulepreload" href="../PosterGridView.js">
     <link rel="modulepreload" href="../../controller/AppController.js">
     <link rel="modulepreload" href="../../controller/BaseMediaController.js">
     <link rel="modulepreload" href="../../controller/MovieController.js">
     <link rel="modulepreload" href="../../controller/TvShowController.js">
     <link rel="modulepreload" href="../../controller/SeasonController.js">
+    <link rel="modulepreload" href="../../controller/TvNewsController.js">
     <link rel="modulepreload" href="../../controller/SettingsController.js">
     <link rel="modulepreload" href="../../controller/SearchController.js">
     <link rel="modulepreload" href="../../controller/FilterController.js">
@@ -38,7 +41,7 @@
                 <h1>My Movie Tracker</h1>
                 <nav class="media-tabs" role="tablist" aria-label="Media Type">
                     <button type="button" class="media-tab-btn active" data-tab="movie" role="tab" aria-selected="true">Movies</button>
-                    <button type="button" class="media-tab-btn" data-tab="tv" role="tab" aria-selected="false">TV Shows</button>
+                    <button type="button" class="media-tab-btn" data-tab="tv" role="tab" aria-selected="false">TV Shows<span id="tv-news-tab-badge" class="tab-news-badge" style="display: none;"></span></button>
                 </nav>
             </div>
             <div class="header-actions">
@@ -61,6 +64,9 @@
                 </ul>
             </div>
         </div>
+
+        <!-- TV Show "What's New" Season Updates Banner -->
+        <section id="tv-news-banner" class="tv-news-banner" style="display: none;" aria-label="TV Show Updates"></section>
 
         <!-- TV Show 1-Click Status Pills -->
         <div id="tv-status-pills" class="status-pills" style="display: none;" role="group" aria-label="TV Show Status Filter">

@@ -478,6 +478,71 @@ ipcMain.handle('db:update-season', async (event, seasonEntryId, updates) => {
     }
 });
 
+ipcMain.handle('db:mark-seasons-released', async (event, seasonEntryIds) => {
+    try {
+        return DatabaseService.markSeasonsReleased(seasonEntryIds);
+    } catch (err) {
+        console.error('db:mark-seasons-released failed:', err);
+        return { error: err.message };
+    }
+});
+
+// --- TV News & Startup Sync IPC Handlers ---
+
+ipcMain.handle('db:get-tv-news', async () => {
+    try {
+        return DatabaseService.getTvNews();
+    } catch (err) {
+        console.error('db:get-tv-news failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:add-tv-news', async (event, items) => {
+    try {
+        return DatabaseService.addTvNews(items);
+    } catch (err) {
+        console.error('db:add-tv-news failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:dismiss-tv-news', async (event, newsId) => {
+    try {
+        return DatabaseService.dismissTvNews(newsId);
+    } catch (err) {
+        console.error('db:dismiss-tv-news failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:dismiss-all-tv-news', async () => {
+    try {
+        return DatabaseService.dismissAllTvNews();
+    } catch (err) {
+        console.error('db:dismiss-all-tv-news failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:get-tv-sync-meta', async () => {
+    try {
+        return DatabaseService.getTvSyncMeta();
+    } catch (err) {
+        console.error('db:get-tv-sync-meta failed:', err);
+        return { error: err.message };
+    }
+});
+
+ipcMain.handle('db:set-tv-sync-meta', async (event, meta) => {
+    try {
+        return DatabaseService.setTvSyncMeta(meta);
+    } catch (err) {
+        console.error('db:set-tv-sync-meta failed:', err);
+        return { error: err.message };
+    }
+});
+
 // Backward-compatibility wrappers for read-json / write-json
 ipcMain.handle('read-json', async () => {
     try {

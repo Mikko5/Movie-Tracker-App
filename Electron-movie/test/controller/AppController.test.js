@@ -58,6 +58,14 @@ jest.mock('../../src/controller/SeasonController.js', () => ({
     openForShow: jest.fn()
 }));
 
+jest.mock('../../src/controller/TvNewsController.js', () => ({
+    initTvNewsController: jest.fn(),
+    setupEventListeners: jest.fn(),
+    loadUnreadNews: jest.fn().mockResolvedValue([]),
+    render: jest.fn(),
+    startBackgroundCheck: jest.fn().mockResolvedValue(null)
+}));
+
 jest.mock('../../src/controller/SearchController.js', () => ({
     setupSearchListeners: jest.fn(),
     syncPlaceholder: jest.fn(),

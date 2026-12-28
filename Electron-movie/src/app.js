@@ -6,8 +6,10 @@ import * as UIHelpers from './view/UIHelpers.js';
 import * as MovieListView from './view/MovieListView.js';
 import * as ModalView from './view/ModalView.js';
 import * as SeasonListView from './view/SeasonListView.js';
+import * as TvNewsView from './view/TvNewsView.js';
 import * as PosterGridView from './view/PosterGridView.js';
 import * as AppController from './controller/AppController.js';
+import * as TvNewsController from './controller/TvNewsController.js';
 import * as SearchController from './controller/SearchController.js';
 import * as FilterController from './controller/FilterController.js';
 import * as LetterboxdController from './controller/LetterboxdController.js';
@@ -21,6 +23,8 @@ const getDOMElements = () => {
     return {
         // Navigation tabs
         mediaTabButtons: Array.from(document.querySelectorAll('.media-tab-btn')),
+        tvNewsTabBadge: document.getElementById('tv-news-tab-badge'),
+        tvNewsBanner: document.getElementById('tv-news-banner'),
 
         // Message boxes
         messageBox: document.getElementById('message-box'),
@@ -184,6 +188,7 @@ const initApp = async () => {
     MovieListView.initMovieListView(elements);
     ModalView.initModalView(elements);
     SeasonListView.initSeasonListView(elements);
+    TvNewsView.initTvNewsView(elements);
     PosterGridView.initPosterGridView(elements, () => ModalManager.pop());
     AppController.initAppController(elements);
     SearchController.initSearchController(elements);
@@ -198,6 +203,7 @@ const initApp = async () => {
     await AppController.loadApp();
     await LetterboxdController.loadLetterboxdState();
     LetterboxdController.startBackgroundEnrichment();
+    TvNewsController.startBackgroundCheck();
 };
 
 // Global renderer error logging (moved out of inline HTML script for strict CSP)

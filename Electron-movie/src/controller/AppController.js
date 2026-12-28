@@ -11,6 +11,7 @@ import { initCustomRatingDropdown } from '../view/UIHelpers.js';
 import { movieController } from './MovieController.js';
 import { tvShowController } from './TvShowController.js';
 import * as SeasonController from './SeasonController.js';
+import * as TvNewsController from './TvNewsController.js';
 import * as SettingsController from './SettingsController.js';
 import * as SearchController from './SearchController.js';
 import * as FilterController from './FilterController.js';
@@ -79,6 +80,7 @@ export const switchTab = (tab) => {
     FilterController.syncControlsForActiveTab();
     SearchController.syncPlaceholder();
     getActiveController().refreshFiltersAndView();
+    TvNewsController.render();
 };
 
 /**
@@ -170,6 +172,29 @@ export const initAppController = (elements) => {
                 ModalView.openInfoModal(updatedShow, tvShowController.model.getComposite(updatedShow));
             }
             tvShowController.refreshFiltersAndView({ preserveScroll: true });
+            TvNewsController.render();
+        }
+    });
+
+    TvNewsController.initTvNewsController(elementsRef, {
+        getModel: () => tvShowController.model,
+        isTvTabActive: () => activeTab === 'tv',
+        onOpenShow: (entryId) => {
+            tvShowController.onCardClick(entryId);
+        },
+        onMoveShowToWantToWatch: async (entryId) => {
+            const show = tvShowController.model.findByEntryId(entryId);
+            if (!show) return null;
+            const updatedShow = { ...show, watchStatus: 'want_to_watch' };
+            tvShowController.model.updateItem(entryId, updatedShow);
+            await tvShowController.model.persistUpdate(entryId, updatedShow);
+            tvShowController.refreshFiltersAndView({ preserveScroll: true });
+            return updatedShow;
+        },
+        onShowsRefreshed: () => {
+            if (activeTab === 'tv') {
+                tvShowController.refreshFiltersAndView({ preserveScroll: true });
+            }
         }
     });
 
@@ -267,6 +292,7 @@ export const setupEventListeners = () => {
             if (!option) return;
             event.stopPropagation();
             await tvShowController.updateCurrentShowStatus(option.dataset.tvStatus);
+            TvNewsController.render();
         });
     }
     if (elementsRef.infoTvRating) {
@@ -305,6 +331,9 @@ export const setupEventListeners = () => {
         elementsRef.confirmDeleteBtn.addEventListener('click', async () => {
             await getActiveController().onDeleteConfirm();
             ModalManager.pop();
+            if (activeTab === 'tv') {
+                await TvNewsController.loadUnreadNews();
+            }
         });
     }
     if (elementsRef.cancelDeleteBtn) {
@@ -342,6 +371,7 @@ export const setupEventListeners = () => {
 
     // Subsystem listeners
     SeasonController.setupEventListeners();
+    TvNewsController.setupEventListeners();
     SettingsController.setupEventListeners();
     SearchController.setupSearchListeners(getActiveController);
     FilterController.setupFilterListeners(getActiveController, () => getActiveController().refreshView());
@@ -399,9 +429,10 @@ export const loadApp = async () => {
     // Paint active tab cards immediately
     getActiveController().refreshView();
 
-    // Defer non-critical hidden filter dropdowns, rating dropdown, and settings/backup hydration
+    // Defer non-critical hidden filter dropdowns, rating dropdown, TV news badge, and settings/backup hydration
     const hydrateNonCriticalUI = async () => {
         FilterController.refreshFilters();
+        await TvNewsController.loadUnreadNews();
         if (!hasInitializedRatingDropdown) {
             initCustomRatingDropdown();
             hasInitializedRatingDropdown = true;

@@ -272,6 +272,7 @@ export const adaptTvDetails = (tvData) => {
             ? Number(tvData.number_of_episodes)
             : null,
         imdb_id: tvData.external_ids?.imdb_id || tvData.imdb_id || '',
+        tmdbStatus: tvData.status ? String(tvData.status) : '',
         seasons
     };
 };

@@ -723,5 +723,62 @@ describe('DatabaseService', () => {
 
             DatabaseService.deleteMedia('tv-kaiju-eg');
         });
+
+        test('persists tmdbStatus, lastSyncedAt, wasUpcoming, tv_news deduplication/superseding/cascade, and tv_sync_meta', () => {
+            const saved = DatabaseService.insertMedia({
+                entryId: 'tv-news-show',
+                id: 95557,
+                media_type: 'tv',
+                title: 'INVINCIBLE',
+                watchStatus: 'watched',
+                tmdbStatus: 'Returning Series',
+                lastSyncedAt: '2026-12-27T10:00:00.000Z'
+            });
+            expect(saved.tmdbStatus).toBe('Returning Series');
+            expect(saved.lastSyncedAt).toBe('2026-12-27T10:00:00.000Z');
+
+            // Syncing an upcoming season tags wasUpcoming = true while released seasons stay false
+            const seasons = DatabaseService.syncShowSeasons('tv-news-show', [
+                { id: 1, season_number: 1, name: 'Season 1', air_date: '2021-03-25', episode_count: 8 },
+                { id: 5, season_number: 5, name: 'Season 5', air_date: '2099-02-17', episode_count: 8 }
+            ], false);
+            expect(seasons[0].wasUpcoming).toBe(false);
+            expect(seasons[1].wasUpcoming).toBe(true);
+
+            // markSeasonsReleased flips wasUpcoming back to false
+            expect(DatabaseService.markSeasonsReleased(['tv-news-show:s5'], false)).toBe(1);
+            expect(DatabaseService.getSeasonsByShow('tv-news-show')[1].wasUpcoming).toBe(false);
+
+            // Insert announcement -> deduplicates on repeat -> superseded when season_released arrives
+            DatabaseService.addTvNews([
+                { parentEntryId: 'tv-news-show', showTitle: 'INVINCIBLE', seasonNumber: 5, seasonName: 'Season 5', type: 'season_announced', releaseDate: '2099-02-17' },
+                { parentEntryId: 'tv-news-show', showTitle: 'INVINCIBLE', seasonNumber: 5, seasonName: 'Season 5', type: 'season_announced', releaseDate: '2099-02-17' }
+            ], false);
+            expect(DatabaseService.getTvNews()).toHaveLength(1);
+
+            const afterRelease = DatabaseService.addTvNews([
+                { parentEntryId: 'tv-news-show', showTitle: 'INVINCIBLE', seasonNumber: 5, seasonName: 'Season 5', type: 'season_released', releaseDate: '2026-12-28' }
+            ], false);
+            expect(afterRelease).toHaveLength(1);
+            expect(afterRelease[0].type).toBe('season_released');
+
+            // Dismiss single and dismiss all
+            expect(DatabaseService.dismissTvNews(afterRelease[0].newsId, false)).toBe(true);
+            expect(DatabaseService.getTvNews()).toHaveLength(0);
+
+            // Re-insert and verify ON DELETE CASCADE clears tv_news when parent TV show is deleted
+            DatabaseService.addTvNews([
+                { parentEntryId: 'tv-news-show', showTitle: 'INVINCIBLE', seasonNumber: 6, seasonName: 'Season 6', type: 'season_announced', releaseDate: '' }
+            ], false);
+            expect(DatabaseService.getTvNews()).toHaveLength(1);
+            DatabaseService.deleteMedia('tv-news-show');
+            expect(DatabaseService.getTvNews()).toHaveLength(0);
+
+            // Sync cooldown metadata persists in tv_sync_meta
+            expect(DatabaseService.getTvSyncMeta().lastTvUpdateCheckAt).toBeNull();
+            const meta = DatabaseService.setTvSyncMeta({ lastTvUpdateCheckAt: '2026-12-28T12:00:00.000Z' });
+            expect(meta.lastTvUpdateCheckAt).toBe('2026-12-28T12:00:00.000Z');
+            DatabaseService.setTvSyncMeta({ lastTvUpdateCheckAt: null });
+        });
     });
 });

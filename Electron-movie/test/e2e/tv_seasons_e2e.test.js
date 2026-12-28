@@ -22,6 +22,10 @@ async function runTests() {
         dataDir
     });
 
+    // Put background startup TV sync inside its 12h cooldown so manual "Refresh Seasons" (Test 5)
+    // is tested cleanly without background startup pre-fetching Season 3 first
+    DatabaseService.setTvSyncMeta({ lastTvUpdateCheckAt: new Date().toISOString() });
+
     // Seed Better Call Saul with manual userRating=0 so season-average rating shines on the card
     DatabaseService.insertMedia({
         entryId: 'e2e-bcs',
@@ -203,6 +207,10 @@ async function runTests() {
             if (channel === 'db:get-all-seasons') return DatabaseService.getAllSeasonsGrouped();
             if (channel === 'db:get-seasons') return DatabaseService.getSeasonsByShow(args[0]);
             if (channel === 'db:sync-seasons') return DatabaseService.syncShowSeasons(args[0], args[1], true, args[2] || {});
+            if (channel === 'db:get-tv-news') return DatabaseService.getTvNews();
+            if (channel === 'db:get-tv-sync-meta') return DatabaseService.getTvSyncMeta();
+            if (channel === 'db:set-tv-sync-meta') return DatabaseService.setTvSyncMeta(args[0]);
+            if (channel === 'db:mark-seasons-released') return DatabaseService.markSeasonsReleased(args[0]);
             if (channel === 'show-confirm-dialog') return true;
             if (channel === 'db:update-season') return DatabaseService.updateSeason(args[0], args[1]);
             if (channel === 'db:add-media' || channel === 'db:add-movie') return DatabaseService.insertMedia(args[0]);

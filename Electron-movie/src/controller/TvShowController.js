@@ -55,7 +55,9 @@ export class TvShowController extends BaseMediaController {
             media_type: 'tv',
             watchStatus: formData.watchStatus,
             userRating: Number.isFinite(parsedRating) && parsedRating >= 0 ? parsedRating : 0,
-            customPoster: formData.customPoster || ''
+            customPoster: formData.customPoster || '',
+            tmdbStatus: cleanBase.tmdbStatus || '',
+            lastSyncedAt: cleanBase.lastSyncedAt || new Date().toISOString()
         };
     }
 

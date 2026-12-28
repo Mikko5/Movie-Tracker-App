@@ -84,6 +84,8 @@ class DatabaseService {
                 watchStatus TEXT,
                 episodeGroupId TEXT,
                 episodeGroupName TEXT,
+                tmdbStatus TEXT,
+                lastSyncedAt TEXT,
                 format TEXT,
                 comment TEXT,
                 isRewatch INTEGER DEFAULT 0,
@@ -114,7 +116,9 @@ class DatabaseService {
             { name: 'number_of_episodes', sql: 'ALTER TABLE media_items ADD COLUMN number_of_episodes INTEGER' },
             { name: 'watchStatus', sql: 'ALTER TABLE media_items ADD COLUMN watchStatus TEXT' },
             { name: 'episodeGroupId', sql: 'ALTER TABLE media_items ADD COLUMN episodeGroupId TEXT' },
-            { name: 'episodeGroupName', sql: 'ALTER TABLE media_items ADD COLUMN episodeGroupName TEXT' }
+            { name: 'episodeGroupName', sql: 'ALTER TABLE media_items ADD COLUMN episodeGroupName TEXT' },
+            { name: 'tmdbStatus', sql: 'ALTER TABLE media_items ADD COLUMN tmdbStatus TEXT' },
+            { name: 'lastSyncedAt', sql: 'ALTER TABLE media_items ADD COLUMN lastSyncedAt TEXT' }
         ];
 
         for (const migration of migrations) {
@@ -143,6 +147,7 @@ class DatabaseService {
                 format TEXT DEFAULT '',
                 isRewatch INTEGER DEFAULT 0,
                 comment TEXT DEFAULT '',
+                wasUpcoming INTEGER DEFAULT 0,
                 createdAt TEXT DEFAULT (datetime('now')),
                 updatedAt TEXT DEFAULT (datetime('now')),
                 FOREIGN KEY (parentEntryId) REFERENCES media_items(entryId) ON DELETE CASCADE
@@ -150,9 +155,52 @@ class DatabaseService {
 
             CREATE UNIQUE INDEX IF NOT EXISTS idx_tv_seasons_parent_num ON tv_seasons(parentEntryId, season_number);
             CREATE INDEX IF NOT EXISTS idx_tv_seasons_parent ON tv_seasons(parentEntryId);
+
+            CREATE TABLE IF NOT EXISTS tv_news (
+                newsId TEXT PRIMARY KEY,
+                parentEntryId TEXT NOT NULL,
+                showTitle TEXT NOT NULL,
+                seasonNumber INTEGER NOT NULL,
+                seasonName TEXT NOT NULL,
+                type TEXT NOT NULL,
+                releaseDate TEXT DEFAULT '',
+                createdAt TEXT DEFAULT (datetime('now')),
+                FOREIGN KEY (parentEntryId) REFERENCES media_items(entryId) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_tv_news_created ON tv_news(createdAt DESC);
+            CREATE INDEX IF NOT EXISTS idx_tv_news_parent ON tv_news(parentEntryId);
+
+            CREATE TABLE IF NOT EXISTS tv_sync_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            );
         `);
 
+        const seasonCols = this.db.prepare('PRAGMA table_info(tv_seasons)').all();
+        const existingSeasonColNames = new Set(seasonCols.map(c => c.name));
+        if (!existingSeasonColNames.has('wasUpcoming')) {
+            this.db.exec('ALTER TABLE tv_seasons ADD COLUMN wasUpcoming INTEGER DEFAULT 0');
+        }
+
         const todayIso = new Date().toISOString().split('T')[0];
+
+        // Backfill wasUpcoming=1 on currently upcoming untouched seasons so local release detection
+        // triggers automatically when their premiere date arrives (e.g. Invincible S5, Silo S4).
+        this.db.prepare(`
+            UPDATE tv_seasons
+            SET wasUpcoming = 1
+            WHERE (wasUpcoming IS NULL OR wasUpcoming = 0)
+              AND watchStatus = 'not_watched'
+              AND (userRating IS NULL OR userRating = 0)
+              AND (startDate IS NULL OR startDate = '')
+              AND (finishDate IS NULL OR finishDate = '')
+              AND (
+                  episode_count <= 0
+                  OR (air_date IS NOT NULL AND air_date != '' AND air_date > ?)
+                  OR (tmdbSeasonId IS NOT NULL AND (air_date IS NULL OR air_date = ''))
+              )
+        `).run(todayIso);
 
         // Keep media_items season/episode counts aligned with released regular seasons
         // (upcoming/unreleased seasons stay stored in tv_seasons so they render with release dates)
@@ -287,6 +335,8 @@ class DatabaseService {
         const watchStatus = item.watchStatus ? String(item.watchStatus) : null;
         const episodeGroupId = item.episodeGroupId ? String(item.episodeGroupId) : null;
         const episodeGroupName = item.episodeGroupName ? String(item.episodeGroupName) : null;
+        const tmdbStatus = item.tmdbStatus ? String(item.tmdbStatus) : null;
+        const lastSyncedAt = item.lastSyncedAt ? String(item.lastSyncedAt) : null;
         const format = item.format ? String(item.format) : '';
         const comment = item.comment ? String(item.comment) : '';
         const isRewatch = item.isRewatch ? 1 : 0;
@@ -315,6 +365,8 @@ class DatabaseService {
             watchStatus,
             episodeGroupId,
             episodeGroupName,
+            tmdbStatus,
+            lastSyncedAt,
             format,
             comment,
             isRewatch,
@@ -357,6 +409,8 @@ class DatabaseService {
             watchStatus: row.watchStatus || null,
             episodeGroupId: row.episodeGroupId || null,
             episodeGroupName: row.episodeGroupName || null,
+            tmdbStatus: row.tmdbStatus || '',
+            lastSyncedAt: row.lastSyncedAt || null,
             format: row.format || '',
             comment: row.comment || '',
             isRewatch: Boolean(row.isRewatch),
@@ -407,12 +461,12 @@ class DatabaseService {
             INSERT OR REPLACE INTO media_items (
                 entryId, id, media_type, title, poster_path, customPoster,
                 release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
-                genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, format, comment,
+                genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, tmdbStatus, lastSyncedAt, format, comment,
                 isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                 @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
-                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @format, @comment,
+                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @tmdbStatus, @lastSyncedAt, @format, @comment,
                 @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
@@ -449,6 +503,8 @@ class DatabaseService {
                 watchStatus = @watchStatus,
                 episodeGroupId = @episodeGroupId,
                 episodeGroupName = @episodeGroupName,
+                tmdbStatus = @tmdbStatus,
+                lastSyncedAt = @lastSyncedAt,
                 format = @format,
                 comment = @comment,
                 isRewatch = @isRewatch,
@@ -485,12 +541,12 @@ class DatabaseService {
             INSERT OR REPLACE INTO media_items (
                 entryId, id, media_type, title, poster_path, customPoster,
                 release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
-                genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, format, comment,
+                genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, tmdbStatus, lastSyncedAt, format, comment,
                 isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
             ) VALUES (
                 @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                 @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
-                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @format, @comment,
+                @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @tmdbStatus, @lastSyncedAt, @format, @comment,
                 @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
             )
         `);
@@ -552,12 +608,12 @@ class DatabaseService {
                 INSERT OR REPLACE INTO media_items (
                     entryId, id, media_type, title, poster_path, customPoster,
                     release_date, first_air_date, runtime, number_of_seasons, number_of_episodes,
-                    genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, format, comment,
+                    genres, imdb_id, director, score, userRating, watchDate, watchStatus, episodeGroupId, episodeGroupName, tmdbStatus, lastSyncedAt, format, comment,
                     isRewatch, letterboxdSyncId, letterboxdUrl, createdAt, updatedAt
                 ) VALUES (
                     @entryId, @id, @media_type, @title, @poster_path, @customPoster,
                     @release_date, @first_air_date, @runtime, @number_of_seasons, @number_of_episodes,
-                    @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @format, @comment,
+                    @genres, @imdb_id, @director, @score, @userRating, @watchDate, @watchStatus, @episodeGroupId, @episodeGroupName, @tmdbStatus, @lastSyncedAt, @format, @comment,
                     @isRewatch, @letterboxdSyncId, @letterboxdUrl, @createdAt, datetime('now')
                 )
             `);
@@ -603,9 +659,40 @@ class DatabaseService {
             format: row.format || '',
             isRewatch: Boolean(row.isRewatch),
             comment: row.comment || '',
+            wasUpcoming: Boolean(row.wasUpcoming),
             createdAt: row.createdAt,
             updatedAt: row.updatedAt
         };
+    }
+
+    /**
+     * Helper to determine whether an incoming or stored season row is currently unreleased/upcoming.
+     */
+    _isSeasonUpcoming(season, todayIso = new Date().toISOString().split('T')[0]) {
+        if (!season) return false;
+        const isTracked = (season.watchStatus && season.watchStatus !== 'not_watched') ||
+            Number(season.userRating) > 0 ||
+            Boolean(season.startDate) ||
+            Boolean(season.finishDate);
+        if (isTracked) return false;
+
+        if (season.episode_count !== undefined && season.episode_count !== null && Number(season.episode_count) <= 0) {
+            return true;
+        }
+        const airDate = season.air_date;
+        if (airDate === undefined) return false;
+        if (airDate === null) return true;
+        const trimmed = String(airDate).trim();
+        if (!trimmed) {
+            return Boolean(season.tmdbSeasonId || season.id);
+        }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+            return trimmed > todayIso;
+        }
+        if (/^\d{4}$/.test(trimmed)) {
+            return trimmed > todayIso.substring(0, 4);
+        }
+        return false;
     }
 
     /**
@@ -690,12 +777,12 @@ class DatabaseService {
                     seasonEntryId, parentEntryId, tmdbSeasonId, season_number, name,
                     air_date, episode_count, poster_path, customPoster,
                     watchStatus, userRating, startDate, finishDate,
-                    format, isRewatch, comment, createdAt, updatedAt
+                    format, isRewatch, comment, wasUpcoming, createdAt, updatedAt
                 ) VALUES (
                     @seasonEntryId, @parentEntryId, @tmdbSeasonId, @season_number, @name,
                     @air_date, @episode_count, @poster_path, @customPoster,
                     @watchStatus, @userRating, @startDate, @finishDate,
-                    @format, @isRewatch, @comment, datetime('now'), datetime('now')
+                    @format, @isRewatch, @comment, @wasUpcoming, datetime('now'), datetime('now')
                 )
             `);
 
@@ -709,6 +796,8 @@ class DatabaseService {
                     updatedAt = datetime('now')
                 WHERE seasonEntryId = @seasonEntryId
             `);
+
+            const todayIso = new Date().toISOString().split('T')[0];
 
             for (const raw of seasonsList) {
                 const seasonNum = Number(raw.season_number);
@@ -734,6 +823,9 @@ class DatabaseService {
                     });
                 } else {
                     const seasonEntryId = raw.seasonEntryId || `${parentEntryId}:s${seasonNum}`;
+                    const wasUpcoming = raw.wasUpcoming !== undefined
+                        ? (raw.wasUpcoming ? 1 : 0)
+                        : (this._isSeasonUpcoming({ ...raw, tmdbSeasonId, air_date: airDate, episode_count: episodeCount }, todayIso) ? 1 : 0);
                     insertStmt.run({
                         seasonEntryId,
                         parentEntryId,
@@ -750,21 +842,27 @@ class DatabaseService {
                         finishDate: raw.finishDate ? String(raw.finishDate) : '',
                         format: raw.format ? String(raw.format) : '',
                         isRewatch: raw.isRewatch ? 1 : 0,
-                        comment: raw.comment ? String(raw.comment) : ''
+                        comment: raw.comment ? String(raw.comment) : '',
+                        wasUpcoming
                     });
                 }
             }
 
-            // Keep parent show's cached regular season & episode totals in sync
-            if (seasonsList.length > 0) {
-                const totalEpisodes = seasonsList.reduce((sum, s) => sum + (parseInt(s.episode_count, 10) || 0), 0);
+            // Keep parent show's cached regular season & episode totals aligned with released seasons
+            const currentRows = this.db
+                .prepare('SELECT * FROM tv_seasons WHERE parentEntryId = ?')
+                .all(parentEntryId)
+                .map(r => this._mapSeasonRow(r));
+            const releasedRows = currentRows.filter(s => !this._isSeasonUpcoming(s, todayIso));
+            if (releasedRows.length > 0) {
+                const totalEpisodes = releasedRows.reduce((sum, s) => sum + (parseInt(s.episode_count, 10) || 0), 0);
                 this.db.prepare(`
                     UPDATE media_items SET
                         number_of_seasons = ?,
                         number_of_episodes = ?,
                         updatedAt = datetime('now')
                     WHERE entryId = ?
-                `).run(seasonsList.length, totalEpisodes, parentEntryId);
+                `).run(releasedRows.length, totalEpisodes, parentEntryId);
             }
         });
 
@@ -829,6 +927,173 @@ class DatabaseService {
             .prepare('SELECT * FROM tv_seasons WHERE seasonEntryId = ?')
             .get(seasonEntryId);
         return this._mapSeasonRow(updated);
+    }
+
+    /**
+     * Marks previously upcoming seasons as released (wasUpcoming = 0) so release news fires once.
+     * @param {Array<string>} seasonEntryIds
+     * @param {boolean} [triggerBackup=true]
+     * @returns {number} Number of updated rows
+     */
+    markSeasonsReleased(seasonEntryIds, triggerBackup = true) {
+        if (!Array.isArray(seasonEntryIds) || seasonEntryIds.length === 0) return 0;
+        const stmt = this.db.prepare(`
+            UPDATE tv_seasons
+            SET wasUpcoming = 0, updatedAt = datetime('now')
+            WHERE seasonEntryId = ?
+        `);
+        const tx = this.db.transaction((ids) => {
+            let changed = 0;
+            for (const id of ids) {
+                if (id) changed += stmt.run(String(id)).changes;
+            }
+            return changed;
+        });
+        const changed = tx(seasonEntryIds);
+        if (changed > 0 && triggerBackup) {
+            this.scheduleDebouncedBackup();
+        }
+        return changed;
+    }
+
+    // --- TV News & Startup Sync Metadata ---
+
+    /**
+     * Returns all unread TV news notifications ordered newest first.
+     * @returns {Array}
+     */
+    getTvNews() {
+        const rows = this.db
+            .prepare('SELECT * FROM tv_news ORDER BY createdAt DESC, newsId ASC')
+            .all();
+        return rows.map(r => ({
+            newsId: r.newsId,
+            parentEntryId: r.parentEntryId,
+            showTitle: r.showTitle,
+            seasonNumber: Number(r.seasonNumber),
+            seasonName: r.seasonName,
+            type: r.type,
+            releaseDate: r.releaseDate || '',
+            createdAt: r.createdAt
+        }));
+    }
+
+    /**
+     * Persists one or more TV news items atomically with deterministic deduplication.
+     * When a 'season_released' item is added, any older unread announcement items for the
+     * same (parentEntryId, seasonNumber) are superseded automatically.
+     * @param {Array<Object>} items
+     * @param {boolean} [triggerBackup=true]
+     * @returns {Array} Updated unread tv_news list
+     */
+    addTvNews(items, triggerBackup = true) {
+        if (!Array.isArray(items) || items.length === 0) {
+            return this.getTvNews();
+        }
+
+        const deleteSupersededStmt = this.db.prepare(`
+            DELETE FROM tv_news
+            WHERE parentEntryId = ? AND seasonNumber = ? AND type IN ('season_announced', 'season_date_announced')
+        `);
+        const upsertStmt = this.db.prepare(`
+            INSERT OR REPLACE INTO tv_news (
+                newsId, parentEntryId, showTitle, seasonNumber, seasonName, type, releaseDate, createdAt
+            ) VALUES (
+                @newsId, @parentEntryId, @showTitle, @seasonNumber, @seasonName, @type, @releaseDate, @createdAt
+            )
+        `);
+        const parentCheckStmt = this.db.prepare('SELECT entryId FROM media_items WHERE entryId = ?');
+
+        const tx = this.db.transaction((list) => {
+            let written = 0;
+            for (const raw of list) {
+                if (!raw || !raw.parentEntryId || !raw.type || !Number.isInteger(Number(raw.seasonNumber))) continue;
+                if (!parentCheckStmt.get(raw.parentEntryId)) continue;
+
+                const seasonNumber = Number(raw.seasonNumber);
+                const type = String(raw.type);
+                const newsId = raw.newsId || `${raw.parentEntryId}:s${seasonNumber}:${type}`;
+
+                if (type === 'season_released') {
+                    deleteSupersededStmt.run(raw.parentEntryId, seasonNumber);
+                }
+
+                upsertStmt.run({
+                    newsId,
+                    parentEntryId: String(raw.parentEntryId),
+                    showTitle: raw.showTitle ? String(raw.showTitle) : 'TV Show',
+                    seasonNumber,
+                    seasonName: raw.seasonName ? String(raw.seasonName) : `Season ${seasonNumber}`,
+                    type,
+                    releaseDate: raw.releaseDate ? String(raw.releaseDate) : '',
+                    createdAt: raw.createdAt ? String(raw.createdAt) : new Date().toISOString()
+                });
+                written++;
+            }
+            return written;
+        });
+
+        const written = tx(items);
+        if (written > 0 && triggerBackup) {
+            this.scheduleDebouncedBackup();
+        }
+        return this.getTvNews();
+    }
+
+    /**
+     * Dismisses a single unread TV news notification by newsId.
+     * @param {string} newsId
+     * @param {boolean} [triggerBackup=true]
+     * @returns {boolean}
+     */
+    dismissTvNews(newsId, triggerBackup = true) {
+        if (!newsId) return false;
+        const info = this.db.prepare('DELETE FROM tv_news WHERE newsId = ?').run(String(newsId));
+        if (info.changes > 0 && triggerBackup) {
+            this.scheduleDebouncedBackup();
+        }
+        return info.changes > 0;
+    }
+
+    /**
+     * Dismisses all unread TV news notifications.
+     * @param {boolean} [triggerBackup=true]
+     * @returns {number}
+     */
+    dismissAllTvNews(triggerBackup = true) {
+        const info = this.db.prepare('DELETE FROM tv_news').run();
+        if (info.changes > 0 && triggerBackup) {
+            this.scheduleDebouncedBackup();
+        }
+        return info.changes;
+    }
+
+    /**
+     * Reads TV background update sync metadata (e.g. lastTvUpdateCheckAt cooldown timestamp).
+     * @returns {{ lastTvUpdateCheckAt: string|null }}
+     */
+    getTvSyncMeta() {
+        const row = this.db.prepare('SELECT value FROM tv_sync_meta WHERE key = ?').get('lastTvUpdateCheckAt');
+        return {
+            lastTvUpdateCheckAt: row && row.value ? String(row.value) : null
+        };
+    }
+
+    /**
+     * Saves TV background update sync metadata in SQLite.
+     * @param {{ lastTvUpdateCheckAt?: string|null }} meta
+     * @returns {{ lastTvUpdateCheckAt: string|null }}
+     */
+    setTvSyncMeta(meta = {}) {
+        if (meta && Object.prototype.hasOwnProperty.call(meta, 'lastTvUpdateCheckAt')) {
+            if (meta.lastTvUpdateCheckAt) {
+                this.db.prepare('INSERT OR REPLACE INTO tv_sync_meta (key, value) VALUES (?, ?)')
+                    .run('lastTvUpdateCheckAt', String(meta.lastTvUpdateCheckAt));
+            } else {
+                this.db.prepare('DELETE FROM tv_sync_meta WHERE key = ?').run('lastTvUpdateCheckAt');
+            }
+        }
+        return this.getTvSyncMeta();
     }
 
     // --- Backup & Recovery Engine ---

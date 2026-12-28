@@ -1790,3 +1790,190 @@ select option {
     color: #ff6b6b;
     border-color: rgba(255, 107, 107, 0.5);
 }
+
+/* --- TV Show "What's New" Season Updates Banner (Classic) --- */
+.media-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.tab-news-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background-color: var(--accent-orange);
+    color: var(--bg-dark);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.tv-news-banner {
+    margin-bottom: 18px;
+    padding: 12px 16px;
+    background-color: var(--bg-panel);
+    border: 1px solid rgba(0, 224, 84, 0.4);
+    border-radius: 8px;
+}
+
+.tv-news-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.tv-news-title-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.tv-news-heading {
+    font-size: 0.92rem;
+    color: #fff;
+}
+
+.tv-news-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background-color: rgba(0, 224, 84, 0.18);
+    color: var(--accent-green);
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.tv-news-dismiss-all-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+.tv-news-dismiss-all-btn:hover {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.tv-news-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tv-news-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background-color: rgba(20, 24, 28, 0.75);
+    border: 1px solid var(--border-color);
+}
+
+.tv-news-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.tv-news-tag--released {
+    background-color: rgba(0, 224, 84, 0.18);
+    color: var(--accent-green);
+    border: 1px solid rgba(0, 224, 84, 0.45);
+}
+
+.tv-news-tag--announced {
+    background-color: rgba(33, 150, 243, 0.2);
+    color: #64b5f6;
+    border: 1px solid rgba(33, 150, 243, 0.45);
+}
+
+.tv-news-tag--date {
+    background-color: rgba(255, 128, 0, 0.2);
+    color: var(--accent-orange);
+    border: 1px solid rgba(255, 128, 0, 0.45);
+}
+
+.tv-news-open-btn {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    background: transparent;
+    border: none;
+    padding: 2px 0;
+    color: #fff;
+    font-size: 0.88rem;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tv-news-open-btn:hover {
+    text-decoration: underline;
+}
+
+.tv-news-item-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.tv-news-action-btn {
+    padding: 4px 10px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 128, 0, 0.5);
+    background-color: rgba(255, 128, 0, 0.16);
+    color: var(--accent-orange);
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.tv-news-action-btn:hover {
+    background-color: rgba(255, 128, 0, 0.28);
+}
+
+.tv-news-dismiss-btn {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 1.05rem;
+    cursor: pointer;
+}
+
+.tv-news-dismiss-btn:hover {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.1);
+}
