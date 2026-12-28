@@ -174,8 +174,12 @@ async function runTests() {
         await page.click('.search-result-item .add-btn[data-tmdb-id="1396"]');
         await page.waitForSelector('#movie-details-modal', { state: 'visible' });
 
-        // Verify movie-only form inputs (including poster URL text box) are hidden and TV status is visible
+        // Verify movie-only form inputs (including poster URL text box) are hidden, TV status is visible,
+        // and Add modal ONLY offers Watching / Watched / Want to Watch (no Paused / Dropped)
         assert.strictEqual(await page.locator('#tv-status-input').isVisible(), true);
+        const addStatusValues = await page.locator('#tv-status-input option').evaluateAll(opts => opts.map(o => o.value));
+        assert.deepStrictEqual(addStatusValues, ['watching', 'watched', 'want_to_watch']);
+        assert.strictEqual(await page.locator('#tv-status-input').inputValue(), 'watching');
         assert.strictEqual(await page.locator('#watch-date-input').isVisible(), false);
         assert.strictEqual(await page.locator('#comment-input').isVisible(), false);
         assert.strictEqual(await page.locator('#custom-poster-input').isVisible(), false);

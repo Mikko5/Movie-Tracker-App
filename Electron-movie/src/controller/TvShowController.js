@@ -6,12 +6,14 @@
 import { BaseMediaController } from './BaseMediaController.js';
 import { tvShowModel, VALID_TV_STATUSES } from '../model/TvShowModel.js';
 import * as ApiService from '../model/ApiService.js';
-import { adaptTvSearchResult } from '../model/TmdbAdapter.js';
+import { adaptTvSearchResult, isSeasonUnreleased } from '../model/TmdbAdapter.js';
 import * as MovieListView from '../view/MovieListView.js';
 import * as ModalView from '../view/ModalView.js';
 import * as ModalManager from './ModalManager.js';
 import * as SeasonController from './SeasonController.js';
 import { showMessage } from '../view/UIHelpers.js';
+
+const ADD_TV_STATUSES = new Set(['watching', 'watched', 'want_to_watch']);
 
 export class TvShowController extends BaseMediaController {
     createModel() {
@@ -39,7 +41,7 @@ export class TvShowController extends BaseMediaController {
     }
 
     validateFormData(formData) {
-        if (!formData.watchStatus || !VALID_TV_STATUSES.has(formData.watchStatus)) {
+        if (!formData.watchStatus || !ADD_TV_STATUSES.has(formData.watchStatus)) {
             return 'Please select a watch status.';
         }
         return null;

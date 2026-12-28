@@ -90,7 +90,7 @@ describe('TvShowController & BaseMediaController', () => {
         model.setItemToAdd(baseShow);
         model.setCurrentEntryId(null);
 
-        // Missing status -> validation error
+        // Missing status or add-disallowed status (paused/dropped) -> validation error
         ModalView.getDetailsFormData.mockReturnValueOnce({
             watchStatus: '',
             userRating: 0,
@@ -98,6 +98,8 @@ describe('TvShowController & BaseMediaController', () => {
         });
         await controller.onFormSubmit({ preventDefault: jest.fn() });
         expect(showDetailsModalMessage).toHaveBeenCalledWith('Please select a watch status.');
+        expect(controller.validateFormData({ watchStatus: 'paused' })).toBe('Please select a watch status.');
+        expect(controller.validateFormData({ watchStatus: 'dropped' })).toBe('Please select a watch status.');
         expect(model.getItems()).toHaveLength(0);
 
         // Valid status + unrated (0) -> succeeds with immutable object and stripped _availablePosters
