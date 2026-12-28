@@ -327,25 +327,18 @@ export const handleEpisodeGroupChange = async (newGroupId) => {
             }
         }
 
-        const totalEpisodes = synced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
+        const releasedSynced = synced.filter(s => !isSeasonUnreleased(s));
+        const totalEpisodes = releasedSynced.reduce((sum, s) => sum + (Number(s.episode_count) || 0), 0);
         const latestShow = model.findByEntryId(show.entryId) || show;
-        let updatedShow = {
+        // Never modify watchStatus when changing season grouping/order
+        const updatedShow = {
             ...latestShow,
             episodeGroupId: targetGroupId,
             episodeGroupName: targetGroupName,
-            number_of_seasons: synced.length,
+            number_of_seasons: releasedSynced.length,
             number_of_episodes: totalEpisodes
         };
         model.updateItem(show.entryId, updatedShow);
-
-        // Re-derive show status from new season set (Paused, Dropped, and Watched stay preserved)
-        const composite = model.getComposite(updatedShow);
-        const derivedStatus = composite.deriveShowStatus(updatedShow.watchStatus);
-        if (derivedStatus !== updatedShow.watchStatus) {
-            updatedShow = { ...updatedShow, watchStatus: derivedStatus };
-            model.updateItem(show.entryId, updatedShow);
-        }
-
         await model.persistUpdate(show.entryId, updatedShow, showMessage);
 
         SeasonListView.resetExpandedSeason();

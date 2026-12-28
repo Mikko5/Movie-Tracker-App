@@ -239,4 +239,57 @@ describe('SeasonController', () => {
         await SeasonController.handleFetchSeasonPoster('tv-kaiju:s2');
         expect(ApiService.getAllPosters).toHaveBeenCalledWith(207468, showMessage, 'tv');
     });
+
+    test('handleEpisodeGroupChange never alters show watchStatus even if all grouped seasons are not_watched', async () => {
+        const watchingShow = {
+            entryId: 'tv-watching',
+            id: 99999,
+            media_type: 'tv',
+            title: 'Blue Lock',
+            watchStatus: 'watching',
+            userRating: 0,
+            number_of_seasons: 1,
+            number_of_episodes: 24,
+            episodeGroupId: null,
+            episodeGroupName: null
+        };
+        model.setItems([watchingShow]);
+        model.setSeasonsForShow('tv-watching', [
+            { seasonEntryId: 'tv-watching:s1', parentEntryId: 'tv-watching', season_number: 1, name: 'Season 1', episode_count: 24, watchStatus: 'not_watched', userRating: 0 }
+        ]);
+
+        ApiService.getTvEpisodeGroups.mockResolvedValueOnce([
+            { id: 'grp-bluelock', name: 'Seasons', type: 7, typeLabel: 'TV', group_count: 2, episode_count: 38 }
+        ]);
+        ApiService.getTvEpisodeGroupDetails.mockResolvedValue({
+            id: 'grp-bluelock',
+            name: 'Seasons',
+            type: 7,
+            seasons: [
+                { tmdbSeasonId: null, season_number: 1, name: 'Season 1', air_date: '2022-10-09', episode_count: 24, poster_path: null },
+                { tmdbSeasonId: null, season_number: 2, name: 'Season 2', air_date: '2024-10-05', episode_count: 14, poster_path: null }
+            ]
+        });
+
+        window.electronAPI.invoke.mockImplementation((channel, ...args) => {
+            if (channel === 'db:sync-seasons') {
+                const [parentId, incoming] = args;
+                return Promise.resolve(incoming.map(s => ({
+                    seasonEntryId: `${parentId}:s${s.season_number}`,
+                    parentEntryId: parentId,
+                    ...s,
+                    watchStatus: 'not_watched',
+                    userRating: 0
+                })));
+            }
+            if (channel === 'db:update-media') return Promise.resolve(args[1]);
+            return Promise.resolve(null);
+        });
+
+        await SeasonController.openForShow(model.findByEntryId('tv-watching'));
+        await SeasonController.handleEpisodeGroupChange('grp-bluelock');
+
+        expect(model.findByEntryId('tv-watching').watchStatus).toBe('watching');
+        expect(model.findByEntryId('tv-watching').episodeGroupId).toBe('grp-bluelock');
+    });
 });
