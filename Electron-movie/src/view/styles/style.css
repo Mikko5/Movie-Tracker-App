@@ -1564,6 +1564,8 @@ select option {
     background: var(--bg-recessed);
     overflow: hidden;
     transition: border-color 0.15s ease;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 106px;
 }
 
 .season-row:hover {

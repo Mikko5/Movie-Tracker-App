@@ -23,6 +23,32 @@ process.on('unhandledRejection', (reason) => {
 
 let mainWindow = null;
 let prefetchedStartupMedia = null;
+let prefetchedStartupSeasons = null;
+let prefetchedStartupTvNews = null;
+
+const invalidateStartupCaches = () => {
+    prefetchedStartupMedia = null;
+    prefetchedStartupSeasons = null;
+    prefetchedStartupTvNews = null;
+};
+
+const prefetchStartupCaches = () => {
+    try {
+        prefetchedStartupMedia = DatabaseService.getAllMedia();
+    } catch (_) {
+        prefetchedStartupMedia = null;
+    }
+    try {
+        prefetchedStartupSeasons = DatabaseService.getAllSeasonsGrouped();
+    } catch (_) {
+        prefetchedStartupSeasons = null;
+    }
+    try {
+        prefetchedStartupTvNews = DatabaseService.getTvNews();
+    } catch (_) {
+        prefetchedStartupTvNews = null;
+    }
+};
 
 const DatabaseService = require('./DatabaseService');
 
@@ -87,11 +113,7 @@ DatabaseService.init({
     }
 });
 
-try {
-    prefetchedStartupMedia = DatabaseService.getAllMedia();
-} catch (_) {
-    prefetchedStartupMedia = null;
-}
+prefetchStartupCaches();
 
 
 function createWindow() {
@@ -152,14 +174,8 @@ app.whenReady().then(() => {
 
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {
+            prefetchStartupCaches();
             createWindow();
-
-    // Pre-fetch movie list in main process while BrowserWindow loads movielist.html in parallel
-    try {
-        prefetchedStartupMedia = DatabaseService.getAllMedia();
-    } catch (_) {
-        prefetchedStartupMedia = null;
-    }
         }
     });
 });
@@ -363,7 +379,7 @@ ipcMain.handle('db:get-by-id', async (event, entryId) => {
 
 ipcMain.handle('db:add-movie', async (event, movie) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         return DatabaseService.insertMedia(movie);
     } catch (err) {
         console.error('db:add-movie failed:', err);
@@ -373,7 +389,7 @@ ipcMain.handle('db:add-movie', async (event, movie) => {
 
 ipcMain.handle('db:add-media', async (event, item) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         return DatabaseService.insertMedia(item);
     } catch (err) {
         console.error('db:add-media failed:', err);
@@ -383,7 +399,7 @@ ipcMain.handle('db:add-media', async (event, item) => {
 
 ipcMain.handle('db:update-movie', async (event, entryId, movie) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         return DatabaseService.updateMedia(entryId, movie);
     } catch (err) {
         console.error('db:update-movie failed:', err);
@@ -393,7 +409,7 @@ ipcMain.handle('db:update-movie', async (event, entryId, movie) => {
 
 ipcMain.handle('db:update-media', async (event, entryId, item) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         return DatabaseService.updateMedia(entryId, item);
     } catch (err) {
         console.error('db:update-media failed:', err);
@@ -403,7 +419,7 @@ ipcMain.handle('db:update-media', async (event, entryId, item) => {
 
 ipcMain.handle('db:delete-movie', async (event, entryId) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         return DatabaseService.deleteMedia(entryId);
     } catch (err) {
         console.error('db:delete-movie failed:', err);
@@ -413,7 +429,7 @@ ipcMain.handle('db:delete-movie', async (event, entryId) => {
 
 ipcMain.handle('db:delete-media', async (event, entryId) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         return DatabaseService.deleteMedia(entryId);
     } catch (err) {
         console.error('db:delete-media failed:', err);
@@ -423,6 +439,7 @@ ipcMain.handle('db:delete-media', async (event, entryId) => {
 
 ipcMain.handle('db:bulk-add', async (event, movies) => {
     try {
+        invalidateStartupCaches();
         return DatabaseService.bulkInsertMedia(movies);
     } catch (err) {
         console.error('db:bulk-add failed:', err);
@@ -432,6 +449,7 @@ ipcMain.handle('db:bulk-add', async (event, movies) => {
 
 ipcMain.handle('db:sync-media', async (event, movies) => {
     try {
+        invalidateStartupCaches();
         return DatabaseService.syncMediaList(movies);
     } catch (err) {
         console.error('db:sync-media failed:', err);
@@ -452,6 +470,11 @@ ipcMain.handle('db:get-seasons', async (event, parentEntryId) => {
 
 ipcMain.handle('db:get-all-seasons', async () => {
     try {
+        if (prefetchedStartupSeasons !== null) {
+            const cached = prefetchedStartupSeasons;
+            prefetchedStartupSeasons = null;
+            return cached;
+        }
         return DatabaseService.getAllSeasonsGrouped();
     } catch (err) {
         console.error('db:get-all-seasons failed:', err);
@@ -461,7 +484,7 @@ ipcMain.handle('db:get-all-seasons', async () => {
 
 ipcMain.handle('db:sync-seasons', async (event, parentEntryId, tmdbSeasons, options) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         return DatabaseService.syncShowSeasons(parentEntryId, tmdbSeasons, true, options || {});
     } catch (err) {
         console.error('db:sync-seasons failed:', err);
@@ -471,6 +494,7 @@ ipcMain.handle('db:sync-seasons', async (event, parentEntryId, tmdbSeasons, opti
 
 ipcMain.handle('db:update-season', async (event, seasonEntryId, updates) => {
     try {
+        prefetchedStartupSeasons = null;
         return DatabaseService.updateSeason(seasonEntryId, updates);
     } catch (err) {
         console.error('db:update-season failed:', err);
@@ -480,6 +504,7 @@ ipcMain.handle('db:update-season', async (event, seasonEntryId, updates) => {
 
 ipcMain.handle('db:mark-seasons-released', async (event, seasonEntryIds) => {
     try {
+        prefetchedStartupSeasons = null;
         return DatabaseService.markSeasonsReleased(seasonEntryIds);
     } catch (err) {
         console.error('db:mark-seasons-released failed:', err);
@@ -491,6 +516,11 @@ ipcMain.handle('db:mark-seasons-released', async (event, seasonEntryIds) => {
 
 ipcMain.handle('db:get-tv-news', async () => {
     try {
+        if (prefetchedStartupTvNews !== null) {
+            const cached = prefetchedStartupTvNews;
+            prefetchedStartupTvNews = null;
+            return cached;
+        }
         return DatabaseService.getTvNews();
     } catch (err) {
         console.error('db:get-tv-news failed:', err);
@@ -500,6 +530,7 @@ ipcMain.handle('db:get-tv-news', async () => {
 
 ipcMain.handle('db:add-tv-news', async (event, items) => {
     try {
+        prefetchedStartupTvNews = null;
         return DatabaseService.addTvNews(items);
     } catch (err) {
         console.error('db:add-tv-news failed:', err);
@@ -509,6 +540,7 @@ ipcMain.handle('db:add-tv-news', async (event, items) => {
 
 ipcMain.handle('db:dismiss-tv-news', async (event, newsId) => {
     try {
+        prefetchedStartupTvNews = null;
         return DatabaseService.dismissTvNews(newsId);
     } catch (err) {
         console.error('db:dismiss-tv-news failed:', err);
@@ -518,6 +550,7 @@ ipcMain.handle('db:dismiss-tv-news', async (event, newsId) => {
 
 ipcMain.handle('db:dismiss-all-tv-news', async () => {
     try {
+        prefetchedStartupTvNews = null;
         return DatabaseService.dismissAllTvNews();
     } catch (err) {
         console.error('db:dismiss-all-tv-news failed:', err);
@@ -560,7 +593,7 @@ ipcMain.handle('read-json', async () => {
 
 ipcMain.handle('write-json', async (event, newData) => {
     try {
-        prefetchedStartupMedia = null;
+        invalidateStartupCaches();
         if (Array.isArray(newData)) {
             DatabaseService.syncMediaList(newData);
         }
@@ -635,6 +668,7 @@ ipcMain.handle('restore-from-backup', async () => {
         const backupFile = result.filePaths[0];
         const restoreResult = DatabaseService.restoreDatabase(backupFile);
         if (restoreResult.success) {
+            invalidateStartupCaches();
             // Notify windows to reload data
             BrowserWindow.getAllWindows().forEach(win => {
                 win.webContents.send('json-updated');

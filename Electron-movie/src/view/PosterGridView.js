@@ -112,6 +112,7 @@ const renderPosterBatch = (startIndex, count) => {
 
         const img = document.createElement('img');
         img.loading = 'lazy';  // Native lazy loading
+        img.decoding = 'async';
         img.src = `${POSTER_THUMBNAIL_URL}${posterPath}`;
         img.alt = `Poster option ${i + 1}`;
 

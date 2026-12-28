@@ -1422,6 +1422,8 @@ select option {
     border: 1px solid var(--border-color);
     background-color: rgba(20, 24, 28, 0.72);
     overflow: hidden;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 106px;
 }
 
 .season-row.expanded {

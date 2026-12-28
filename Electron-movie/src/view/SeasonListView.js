@@ -6,10 +6,13 @@
  *     (Rating, Start Date, Finish Date, Fetch Poster button + optional Reset Poster).
  */
 
-import { MOVIE_LIST_IMAGE_BASE_URL, PLACEHOLDER_BASE_URL } from '../model/MovieModel.js';
+import { PLACEHOLDER_BASE_URL } from '../model/MovieModel.js';
 import { SEASON_STATUS_OPTIONS } from '../model/TvShowModel.js';
 import { isShowUnreleased, isSeasonUnreleased } from '../model/TmdbAdapter.js';
 import { createPosterImage, renderStarsHtml, formatDateDMY } from './UIHelpers.js';
+
+// TMDB w154 is crisp HiDPI (~2.75x) for 56x84px season thumbnails while ~70% lighter than w342
+const SEASON_POSTER_BASE_URL = 'https://image.tmdb.org/t/p/w154';
 
 let tvSeasonsSection = null;
 let tvSeasonsProgressText = null;
@@ -117,7 +120,7 @@ export const toggleExpandedSeason = (seasonEntryId) => {
 const resolvePosterUrl = (poster) => {
     if (!poster) return null;
     if (/^https?:\/\//i.test(poster)) return poster;
-    return `${MOVIE_LIST_IMAGE_BASE_URL}${poster}`;
+    return `${SEASON_POSTER_BASE_URL}${poster}`;
 };
 
 /**
@@ -379,6 +382,8 @@ export const renderSeasons = (show, seasons = [], composite = null, options = {}
 
         const posterImg = createPosterImage(posterUrls, `Poster for ${season.name}`);
         posterImg.className = 'season-poster';
+        posterImg.width = 56;
+        posterImg.height = 84;
 
         const mainInfo = document.createElement('div');
         mainInfo.className = 'season-main-info';
