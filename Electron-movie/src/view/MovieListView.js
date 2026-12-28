@@ -66,13 +66,17 @@ export const renderStatusPills = (activeStatus = 'all', statusCounts = null) => 
 
         const baseLabel = STATUS_PILL_LABELS[statusKey] || statusKey;
         if (statusCounts && typeof statusCounts[statusKey] === 'number') {
+            const count = statusCounts[statusKey];
+            // Hide unused status filter pills (count === 0); always keep "Watching" and "All" visible
+            pill.style.display = (statusKey === 'all' || statusKey === 'watching' || count > 0) ? '' : 'none';
             pill.textContent = '';
             pill.appendChild(document.createTextNode(`${baseLabel} `));
             const countSpan = document.createElement('span');
             countSpan.className = 'status-pill-count';
-            countSpan.textContent = String(statusCounts[statusKey]);
+            countSpan.textContent = String(count);
             pill.appendChild(countSpan);
         } else {
+            pill.style.display = '';
             pill.textContent = baseLabel;
         }
     });
@@ -319,8 +323,9 @@ export const renderMovies = (movies, options = {}) => {
         activeMoviesList = [];
         renderedCount = 0;
         const p = document.createElement('p');
+        p.className = 'empty-list-message';
+        p.style.gridColumn = '1 / -1';
         p.style.textAlign = 'center';
-        p.style.color = '#aaa';
         p.textContent = emptyMessage;
         movieList.innerHTML = '';
         movieList.appendChild(p);

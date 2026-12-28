@@ -140,7 +140,10 @@ describe('AppController (Facade)', () => {
 
     test('switchTab updates active controller, tab ARIA states, controls, and grid', () => {
         movieController.model.setItems([{ entryId: 'm1', title: 'Inception', media_type: 'movie' }]);
-        tvShowController.model.setItems([{ entryId: 't1', title: 'Severance', media_type: 'tv', watchStatus: 'watching' }]);
+        tvShowController.model.setItems([
+            { entryId: 't1', title: 'Severance', media_type: 'tv', watchStatus: 'watching' },
+            { entryId: 't2', title: 'Breaking Bad', media_type: 'tv', watchStatus: 'watched' }
+        ]);
 
         expect(AppController.getActiveTab()).toBe('movie');
         expect(AppController.getActiveController()).toBe(movieController);
@@ -149,6 +152,7 @@ describe('AppController (Facade)', () => {
 
         expect(AppController.getActiveTab()).toBe('tv');
         expect(AppController.getActiveController()).toBe(tvShowController);
+        expect(tvShowController.model.getFilter('status')).toBe('watching');
         expect(tvTabBtn.classList.contains('active')).toBe(true);
         expect(tvTabBtn.getAttribute('aria-selected')).toBe('true');
         expect(movieTabBtn.classList.contains('active')).toBe(false);
@@ -156,9 +160,33 @@ describe('AppController (Facade)', () => {
         expect(FilterController.syncControlsForActiveTab).toHaveBeenCalled();
         expect(SearchController.syncPlaceholder).toHaveBeenCalled();
         expect(MovieListView.renderMovies).toHaveBeenCalledWith(
-            expect.arrayContaining([expect.objectContaining({ title: 'Severance' })]),
+            [expect.objectContaining({ title: 'Severance' })],
             expect.objectContaining({ emptyMessage: expect.stringContaining('TV shows') })
         );
+    });
+
+    test('switchTab to tv always defaults to Watching even when 0 shows are Watching', () => {
+        tvShowController.model.setItems([
+            { entryId: 't1', title: 'Severance', media_type: 'tv', watchStatus: 'watching' },
+            { entryId: 't2', title: 'Breaking Bad', media_type: 'tv', watchStatus: 'watched' }
+        ]);
+
+        AppController.switchTab('tv');
+        expect(tvShowController.model.getFilter('status')).toBe('watching');
+
+        // User manually selects Watched, leaves for Movies, then comes back to TV
+        tvShowController.model.setFilter('status', 'watched');
+        AppController.switchTab('movie');
+        AppController.switchTab('tv');
+        expect(tvShowController.model.getFilter('status')).toBe('watching');
+
+        // Even when no shows have status 'watching', opening TV tab stays on 'watching'
+        tvShowController.model.setItems([
+            { entryId: 't2', title: 'Breaking Bad', media_type: 'tv', watchStatus: 'watched' }
+        ]);
+        AppController.switchTab('movie');
+        AppController.switchTab('tv');
+        expect(tvShowController.model.getFilter('status')).toBe('watching');
     });
 
     test('refreshMoviesIfActive does not overwrite DOM while TV tab is active', () => {

@@ -50,6 +50,14 @@ const updateTabButtons = () => {
 };
 
 /**
+ * Defaults the TV tab's status filter to 'watching' (which stays visible even when empty).
+ */
+const applyDefaultTvStatusFilter = () => {
+    if (!tvShowController.model || typeof tvShowController.model.setFilter !== 'function') return;
+    tvShowController.model.setFilter('status', 'watching');
+};
+
+/**
  * Switches the active top-bar tab ('movie' | 'tv') and syncs controls + grid.
  * @param {'movie'|'tv'} tab
  */
@@ -64,6 +72,9 @@ export const switchTab = (tab) => {
     SearchController.clearSearch();
 
     activeTab = normalized;
+    if (normalized === 'tv') {
+        applyDefaultTvStatusFilter();
+    }
     updateTabButtons();
     FilterController.syncControlsForActiveTab();
     SearchController.syncPlaceholder();
@@ -370,6 +381,7 @@ export const loadApp = async () => {
 
     movieController.model.resetSortAndFilters();
     tvShowController.model.resetSortAndFilters();
+    applyDefaultTvStatusFilter();
 
     if (elementsRef.searchInput) elementsRef.searchInput.disabled = false;
     if (elementsRef.searchBtn) elementsRef.searchBtn.disabled = false;

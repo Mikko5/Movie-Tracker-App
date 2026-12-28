@@ -198,6 +198,25 @@ describe('FilterController', () => {
         expect(mockRefreshCallback).toHaveBeenCalled();
     });
 
+    test('refreshFilters keeps Watching active at 0 shows but falls back hidden status pills to All', () => {
+        const tvModel = new TvShowModel();
+        tvModel.setItems([{ entryId: 't1', title: 'Dark', watchStatus: 'watched' }]);
+        activeController = {
+            mediaType: 'tv',
+            model: tvModel,
+            getSortOptions: () => [{ value: 'added-desc', label: 'Date Added' }],
+            getFilterConfig: () => ({ showDirector: false, showFormat: false, showStatusPills: true, yearLabel: 'First Air Year:' })
+        };
+
+        tvModel.setFilter('status', 'watching');
+        FilterController.refreshFilters();
+        expect(tvModel.getFilter('status')).toBe('watching');
+
+        tvModel.setFilter('status', 'paused');
+        FilterController.refreshFilters();
+        expect(tvModel.getFilter('status')).toBe('all');
+    });
+
     test('reset button resets all active filters and refreshes', () => {
         activeController.model.setFilter('genre', 'Action');
         activeController.model.setFilter('director', 'Christopher Nolan');

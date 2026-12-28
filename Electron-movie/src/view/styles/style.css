@@ -258,6 +258,20 @@ select option {
     margin: 0;
 }
 
+.empty-list-message {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 45vh;
+    margin: 0;
+    padding: 32px 16px;
+    color: var(--text-secondary);
+    font-size: 0.96rem;
+    font-weight: 500;
+}
+
 .movie-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-line);
@@ -1302,6 +1316,10 @@ select option {
 
 .status-pill.active .status-pill-count {
     background: rgba(0, 0, 0, 0.16);
+}
+
+.status-pill[data-status="all"] {
+    margin-left: auto;
 }
 
 /* --- Color-Coded TV Watch Status Badges --- */

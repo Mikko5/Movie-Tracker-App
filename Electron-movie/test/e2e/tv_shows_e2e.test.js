@@ -141,12 +141,27 @@ async function runTests() {
         assert.strictEqual(await page.locator('#tv-status-pills').isVisible(), false);
         console.log('✅ TEST 1 PASS: Movies tab renders seeded movie and hides TV status pills');
 
-        // 2. Switch to TV Shows tab
+        // 2. Switch to TV Shows tab -> Watching stays visible & active even with 0 shows, centered empty text
         await page.click('.media-tab-btn[data-tab="tv"]');
         await page.waitForSelector('#tv-status-pills', { state: 'visible' });
-        const emptyText = await page.textContent('#movie-list');
-        assert.ok(emptyText.includes('No TV shows'), `Expected empty TV copy, got "${emptyText}"`);
-        console.log('✅ TEST 2 PASS: Switching to TV Shows tab reveals status pills and TV empty state');
+        assert.strictEqual(await page.locator('.status-pill[data-status="watching"]').isVisible(), true);
+        assert.strictEqual(
+            await page.locator('.status-pill[data-status="watching"]').evaluate(el => el.classList.contains('active')),
+            true
+        );
+        assert.strictEqual(await page.locator('.status-pill[data-status="watched"]').isVisible(), false);
+        assert.strictEqual(await page.locator('.status-pill[data-status="all"]').isVisible(), true);
+        const emptyText = await page.textContent('#movie-list .empty-list-message');
+        assert.strictEqual(emptyText, 'It is quite empty in here');
+        const emptyIsCentered = await page.evaluate(() => {
+            const listRect = document.getElementById('movie-list').getBoundingClientRect();
+            const msgRect = document.querySelector('#movie-list .empty-list-message').getBoundingClientRect();
+            const listMid = listRect.left + listRect.width / 2;
+            const msgMid = msgRect.left + msgRect.width / 2;
+            return Math.abs(listMid - msgMid) <= 2;
+        });
+        assert.strictEqual(emptyIsCentered, true, 'Expected empty Watching message to be centered horizontally');
+        console.log('✅ TEST 2 PASS: Empty TV tab keeps Watching active and shows centered "It is quite empty in here"');
 
         // 3. Search TV show and add with status "Want to Watch" and NO rating
         await page.click('#open-search-btn');
@@ -168,6 +183,9 @@ async function runTests() {
 
         await page.selectOption('#tv-status-input', 'want_to_watch');
         await page.click('#save-btn');
+        // Want to Watch pill appears with count 1; switch to it to inspect the newly added show card
+        await page.waitForSelector('.status-pill[data-status="want_to_watch"]', { state: 'visible' });
+        await page.click('.status-pill[data-status="want_to_watch"]');
         await page.waitForSelector('.movie-card.tv-card', { state: 'visible' });
 
         assert.strictEqual(await page.textContent('.movie-card.tv-card .movie-card-year'), '2008');
@@ -268,16 +286,29 @@ async function runTests() {
         await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
         console.log('✅ TEST 5 PASS: TV Info modal renders all TV metadata and IMDb-only link');
 
-        // 6. Test 1-click Status pills filtering (including Paused & Dropped pills)
+        // 6. Test 1-click Status pills: Watching (0) + All always visible, other 0-count states hidden, All at far right
+        assert.strictEqual(await page.locator('.status-pill[data-status="watching"]').isVisible(), true);
+        assert.strictEqual(await page.locator('.status-pill[data-status="watched"]').isVisible(), true);
+        assert.strictEqual(await page.locator('.status-pill[data-status="all"]').isVisible(), true);
+        assert.strictEqual(await page.locator('.status-pill[data-status="want_to_watch"]').isVisible(), false);
+        assert.strictEqual(await page.locator('.status-pill[data-status="paused"]').isVisible(), false);
+        assert.strictEqual(await page.locator('.status-pill[data-status="dropped"]').isVisible(), false);
+
+        const allIsFarRight = await page.evaluate(() => {
+            const watchedRect = document.querySelector('.status-pill[data-status="watched"]').getBoundingClientRect();
+            const allRect = document.querySelector('.status-pill[data-status="all"]').getBoundingClientRect();
+            return allRect.left > watchedRect.right;
+        });
+        assert.strictEqual(allIsFarRight, true, 'Expected All pill to be positioned at the far right');
+
         await page.click('.status-pill[data-status="watching"]');
-        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 0);
-        await page.click('.status-pill[data-status="paused"]');
-        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 0);
-        await page.click('.status-pill[data-status="dropped"]');
-        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 0);
+        assert.strictEqual(await page.textContent('#movie-list .empty-list-message'), 'It is quite empty in here');
         await page.click('.status-pill[data-status="watched"]');
         assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 1);
-        console.log('✅ TEST 6 PASS: 1-click Status pills (including Paused & Dropped) filter TV shows live');
+        await page.click('.status-pill[data-status="all"]');
+        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 1);
+        console.log('✅ TEST 6 PASS: Watching stays visible at 0 with empty message, other unused pills hidden, All at far right');
+
 
         // 7. Switch back to Movies tab -> Inception intact and Movies controls restored
         await page.click('.media-tab-btn[data-tab="movie"]');

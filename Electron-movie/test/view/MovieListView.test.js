@@ -344,5 +344,43 @@ describe('MovieListView', () => {
             expect(addBtn).not.toBeNull();
             expect(addBtn.textContent).toBe('Add');
         });
+
+        test('hides unused TV status filter pills (count === 0) while always showing Watching and All', () => {
+            const pillsWrap = document.createElement('div');
+            pillsWrap.innerHTML = `
+                <button class="status-pill" data-status="watching">Watching</button>
+                <button class="status-pill" data-status="watched">Watched</button>
+                <button class="status-pill" data-status="want_to_watch">Want to Watch</button>
+                <button class="status-pill" data-status="paused">Paused</button>
+                <button class="status-pill" data-status="dropped">Dropped</button>
+                <button class="status-pill active" data-status="all">All</button>
+            `;
+            document.body.appendChild(pillsWrap);
+            MovieListView.initMovieListView({
+                movieList: movieListContainer,
+                searchResultsContainer,
+                filterGenreSelect: genreSelect,
+                filterDirectorSelect: directorSelect,
+                filterYearSelect: yearSelect,
+                filterFormatSelect: formatSelect,
+                tvStatusPills: pillsWrap
+            });
+
+            MovieListView.renderStatusPills('watching', {
+                all: 1,
+                watching: 0,
+                watched: 1,
+                want_to_watch: 0,
+                paused: 0,
+                dropped: 0
+            });
+
+            expect(pillsWrap.querySelector('[data-status="watching"]').style.display).toBe('');
+            expect(pillsWrap.querySelector('[data-status="watched"]').style.display).toBe('');
+            expect(pillsWrap.querySelector('[data-status="want_to_watch"]').style.display).toBe('none');
+            expect(pillsWrap.querySelector('[data-status="paused"]').style.display).toBe('none');
+            expect(pillsWrap.querySelector('[data-status="dropped"]').style.display).toBe('none');
+            expect(pillsWrap.querySelector('[data-status="all"]').style.display).toBe('');
+        });
     });
 });

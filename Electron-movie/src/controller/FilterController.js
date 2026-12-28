@@ -192,6 +192,19 @@ export const refreshFilters = () => {
         ? controller.model.getStatusCounts()
         : null;
 
+    // If an active hidden-when-empty TV status filter now has 0 shows, fall back to 'all'
+    // ('watching' is always kept visible with an empty-state message)
+    if (
+        statusCounts &&
+        currentFilters.status &&
+        currentFilters.status !== 'all' &&
+        currentFilters.status !== 'watching' &&
+        statusCounts[currentFilters.status] === 0
+    ) {
+        controller.model.setFilter('status', 'all');
+        currentFilters.status = 'all';
+    }
+
     MovieListView.renderFilters(items, currentFilters, {
         mediaType: controller.mediaType,
         statusCounts

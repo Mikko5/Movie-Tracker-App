@@ -175,4 +175,18 @@ describe('TvShowController & BaseMediaController', () => {
             posters: ['/tv-poster.jpg']
         }));
     });
+
+    test('returns "It is quite empty in here" only when Watching filter has 0 watching shows', () => {
+        model.setItems([{ entryId: 'tv-1', title: 'Breaking Bad', watchStatus: 'watched' }]);
+        model.setFilter('status', 'watching');
+        expect(controller.getEmptyStateMessage()).toBe('It is quite empty in here');
+
+        model.setFilter('status', 'all');
+        expect(controller.getEmptyStateMessage()).toBe('No TV shows match the current filter/sort options.');
+
+        model.setItems([{ entryId: 'tv-2', title: 'Severance', watchStatus: 'watching', genres: ['Sci-Fi'] }]);
+        model.setFilter('status', 'watching');
+        model.setFilter('genre', 'Comedy');
+        expect(controller.getEmptyStateMessage()).toBe('No TV shows match the current filter/sort options.');
+    });
 });

@@ -274,6 +274,20 @@ h1 {
     margin: 0;
 }
 
+.empty-list-message {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 45vh;
+    margin: 0;
+    padding: 32px 16px;
+    color: var(--text-primary);
+    font-size: 1rem;
+    opacity: 0.8;
+}
+
 .movie-card {
     background-color: transparent;
     border-radius: 8px;
@@ -1165,7 +1179,7 @@ select option {
 .status-pills {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 10px;
     margin-bottom: 18px;
 }
@@ -1203,6 +1217,10 @@ select option {
     padding: 1px 6px;
     border-radius: 999px;
     background: rgba(0, 0, 0, 0.2);
+}
+
+.status-pill[data-status="all"] {
+    margin-left: auto;
 }
 
 /* --- Color-Coded TV Watch Status Badges (Classic) --- */

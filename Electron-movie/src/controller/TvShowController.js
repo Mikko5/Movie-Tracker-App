@@ -242,6 +242,11 @@ export class TvShowController extends BaseMediaController {
     }
 
     getEmptyStateMessage() {
+        const filters = this.model.getFilters();
+        const counts = this.model.getStatusCounts();
+        if (filters.status === 'watching' && counts.watching === 0) {
+            return 'It is quite empty in here';
+        }
         return 'No TV shows match the current filter/sort options.';
     }
 

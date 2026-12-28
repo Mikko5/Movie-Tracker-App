@@ -187,14 +187,17 @@ async function runTests() {
         const htmlPath = 'file:///' + path.resolve(__dirname, '../../src/view/templates/movielist.html').replace(/\\/g, '/');
         await page.goto(htmlPath);
 
-        // 1. Switch to TV Shows tab -> BCS card shows 1/2 Seasons progress + derived 4.5 star rating
+        // 1. Switch to TV Shows tab -> defaults to Watching pill (only BCS shown, Kaiju filtered out) and shows 1/2 Seasons + 4.5 star rating
         await page.click('.media-tab-btn[data-tab="tv"]');
         await page.waitForSelector('.movie-card.tv-card[data-entry-id="e2e-bcs"]', { state: 'visible' });
 
+        const watchingActive = await page.locator('.status-pill[data-status="watching"]').evaluate(el => el.classList.contains('active'));
+        assert.strictEqual(watchingActive, true, 'Expected Watching status pill to be active by default when opening TV tab');
+        assert.strictEqual(await page.locator('.movie-card.tv-card').count(), 1, 'Expected only Watching shows on initial TV tab open');
         assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-bcs"] .tv-card-progress'), '1/2 Seasons');
         assert.strictEqual(await page.locator('.movie-card.tv-card[data-entry-id="e2e-bcs"] .rating-star-card.filled').count(), 4);
         assert.strictEqual(await page.locator('.movie-card.tv-card[data-entry-id="e2e-bcs"] .rating-star-card.half').count(), 1);
-        console.log('✅ TEST 1 PASS: TV card shows Composite "1/2 Seasons" progress and season-average 4.5★ rating');
+        console.log('✅ TEST 1 PASS: TV tab defaults to Watching pill and BCS card shows Composite "1/2 Seasons" progress + 4.5★ rating');
 
         // 2. Click BCS card -> Info modal displays Seasons 1-2 (no Season 0 Specials), Episode Group select stays hidden (0 groups)
         await page.click('.movie-card.tv-card[data-entry-id="e2e-bcs"]');
@@ -212,7 +215,8 @@ async function runTests() {
         assert.strictEqual(posterDims.h, 84);
         console.log('✅ TEST 2 PASS: Info modal excludes Season 0 Specials and renders 56x84px season posters');
 
-        // 3. 1-click mark Season 2 Watched -> auto-fills Finish Date = Today, Show rolls up to Watched, card becomes 2/2 Seasons
+        // 3. 1-click mark Season 2 Watched -> auto-fills Finish Date = Today, Show rolls up to Watched,
+        // Watching tab stays visible & active at 0 showing "It is quite empty in here"
         await page.click('.season-status-btn[data-season-entry-id="e2e-bcs:s2"][data-status="watched"]');
         await page.waitForTimeout(150);
 
@@ -222,8 +226,8 @@ async function runTests() {
         assert.strictEqual(s2Db.finishDate, today);
         assert.strictEqual(DatabaseService.getMediaById('e2e-bcs').watchStatus, 'watched');
         assert.strictEqual(await page.textContent('#tv-seasons-progress-text'), '2/2 Seasons Watched (100%)');
-        assert.strictEqual(await page.textContent('.movie-card.tv-card[data-entry-id="e2e-bcs"] .tv-card-progress'), '2/2 Seasons');
-        console.log('✅ TEST 3 PASS: 1-click Watched auto-filled Finish Date, rolled up Show Status to Watched, updated card to 2/2');
+        assert.strictEqual(await page.textContent('#movie-list .empty-list-message'), 'It is quite empty in here');
+        console.log('✅ TEST 3 PASS: 1-click Watched auto-filled Finish Date, rolled up Show Status to Watched, Watching tab shows empty message');
 
         // 4. Expand Season 1 inline -> verify NO raw poster URL input, auto-save rating/dates, Fetch Poster + Reset Poster
         await page.click('.season-row-header[data-season-entry-id="e2e-bcs:s1"]');
@@ -265,10 +269,12 @@ async function runTests() {
         assert.ok((await page.textContent('#info-tv-status')).includes('Want to Watch'));
         console.log('✅ TEST 6 PASS: Reset Poster worked and setting all seasons Not Watched auto-rolled show to Want to Watch');
 
-        // 8. Close BCS modal, open Kaiju No. 8 -> Episode Group selector appears, switches 1 flat season -> 2 seasons cleanly!
+        // 8. Close BCS modal, switch to All tab, open Kaiju No. 8 -> Episode Group selector appears, switches 1 flat season -> 2 seasons cleanly!
         await page.keyboard.press('Escape');
         await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
 
+        await page.click('.status-pill[data-status="all"]');
+        await page.waitForSelector('.movie-card.tv-card[data-entry-id="e2e-kaiju"]', { state: 'visible' });
         await page.click('.movie-card.tv-card[data-entry-id="e2e-kaiju"]');
         await page.waitForSelector('#tv-episode-group-select', { state: 'visible' });
         assert.strictEqual(await page.locator('#tv-seasons-list .season-row').count(), 1);
