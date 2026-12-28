@@ -139,13 +139,15 @@ describe('TmdbAdapter', () => {
             expect(adapted.entryId).toBeTruthy();
         });
 
-        test('adaptTvSeasons excludes Season 0 and unreleased 0-episode TBA seasons and sorts ascending', () => {
+        test('adaptTvSeasons excludes Season 0, 0-episode TBAs, future-dated premieres, and null-date TBAs', () => {
             const adapted = adaptTvSeasons([
-                { id: 3, season_number: 2, name: 'Season 2', episode_count: 10 },
-                { id: 1, season_number: 0, name: 'Specials', episode_count: 6 },
+                { id: 3, season_number: 2, name: 'Season 2', episode_count: 10, air_date: '2023-11-02' },
+                { id: 1, season_number: 0, name: 'Specials', episode_count: 6, air_date: '2023-07-21' },
                 { id: 4, season_number: 4, name: 'Season 4', episode_count: 0, air_date: null },
-                { id: 2, season_number: 1, name: 'Season 1', episode_count: 10 }
-            ]);
+                { id: 5, season_number: 5, name: 'Season 5', episode_count: 8, air_date: '2099-02-17' },
+                { id: 6, season_number: 6, name: 'Season 6', episode_count: 1, air_date: null },
+                { id: 2, season_number: 1, name: 'Season 1', episode_count: 10, air_date: '2021-03-25' }
+            ], '2026-12-28');
             expect(adapted.map(s => s.season_number)).toEqual([1, 2]);
         });
 

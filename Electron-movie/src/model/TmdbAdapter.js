@@ -66,13 +66,35 @@ export const adaptMovieDetails = (movieData) => {
     };
 };
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * Adapts TMDB TV `seasons[]` array, excluding Season 0 (Specials) and unreleased
- * placeholder seasons with 0 episodes, and sorting regular seasons in ascending order.
+ * Returns true if a TMDB season air_date is strictly in the future or explicitly null/empty.
+ * Omitted (undefined) air_date is allowed for lightweight/synthetic fixtures.
+ * @param {string|null|undefined} airDate
+ * @param {string} [todayIso]
+ * @returns {boolean}
+ */
+export const isUnreleasedAirDate = (airDate, todayIso = new Date().toISOString().split('T')[0]) => {
+    if (airDate === undefined) return false;
+    if (airDate === null) return true;
+    const trimmed = String(airDate).trim();
+    if (!trimmed) return true;
+    if (ISO_DATE_RE.test(trimmed) && trimmed > todayIso) {
+        return true;
+    }
+    return false;
+};
+
+/**
+ * Adapts TMDB TV `seasons[]` array, excluding Season 0 (Specials), unreleased
+ * placeholder seasons with 0 episodes, and seasons with future/TBA air dates,
+ * sorting regular released seasons in ascending order.
  * @param {Array} rawSeasons
+ * @param {string} [todayIso]
  * @returns {Array<{ tmdbSeasonId: number|null, season_number: number, name: string, air_date: string, episode_count: number, poster_path: string|null }>}
  */
-export const adaptTvSeasons = (rawSeasons) => {
+export const adaptTvSeasons = (rawSeasons, todayIso = new Date().toISOString().split('T')[0]) => {
     if (!Array.isArray(rawSeasons)) return [];
     return rawSeasons
         .filter(s => {
@@ -80,6 +102,9 @@ export const adaptTvSeasons = (rawSeasons) => {
                 return false;
             }
             if (s.episode_count !== undefined && s.episode_count !== null && Number(s.episode_count) <= 0) {
+                return false;
+            }
+            if (isUnreleasedAirDate(s.air_date, todayIso)) {
                 return false;
             }
             return true;
@@ -134,14 +159,22 @@ export const adaptTvEpisodeGroups = (rawGroups) => {
  * @param {Object} groupData
  * @returns {Array<{ tmdbSeasonId: null, season_number: number, name: string, air_date: string, episode_count: number, poster_path: null }>}
  */
-export const adaptEpisodeGroupToSeasons = (groupData) => {
+export const adaptEpisodeGroupToSeasons = (groupData, todayIso = new Date().toISOString().split('T')[0]) => {
     if (!groupData || !Array.isArray(groupData.groups)) return [];
 
     const sortedGroups = [...groupData.groups]
         .filter(Boolean)
         .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
         .filter(g => !(Number(g.order) === 0 && typeof g.name === 'string' && g.name.trim().toLowerCase() === 'specials'))
-        .filter(g => Array.isArray(g.episodes) && g.episodes.length > 0);
+        .filter(g => Array.isArray(g.episodes) && g.episodes.length > 0)
+        .filter(g => {
+            const dated = g.episodes
+                .map(ep => ep && ep.air_date ? String(ep.air_date).trim() : '')
+                .filter(d => ISO_DATE_RE.test(d))
+                .sort();
+            // Exclude groups whose earliest episode airs strictly in the future
+            return dated.length === 0 || dated[0] <= todayIso;
+        });
 
     return sortedGroups.map((g, idx) => {
         const episodes = Array.isArray(g.episodes) ? g.episodes : [];

@@ -150,18 +150,32 @@ class DatabaseService {
 
             CREATE UNIQUE INDEX IF NOT EXISTS idx_tv_seasons_parent_num ON tv_seasons(parentEntryId, season_number);
             CREATE INDEX IF NOT EXISTS idx_tv_seasons_parent ON tv_seasons(parentEntryId);
+        `);
 
+        const todayIso = new Date().toISOString().split('T')[0];
+
+        // Remove untouched unreleased seasons: 0-episode TBAs, future-dated premieres, or TMDB TBA rows with null/blank air_date
+        this.db.prepare(`
             DELETE FROM tv_seasons
-            WHERE (episode_count IS NULL OR episode_count <= 0)
+            WHERE (
+                (episode_count IS NULL OR episode_count <= 0)
+                OR (air_date IS NOT NULL AND air_date != '' AND air_date > ?)
+                OR (tmdbSeasonId IS NOT NULL AND (air_date IS NULL OR air_date = ''))
+            )
               AND watchStatus = 'not_watched'
               AND (userRating IS NULL OR userRating = 0)
               AND (startDate IS NULL OR startDate = '')
               AND (finishDate IS NULL OR finishDate = '')
-              AND (customPoster IS NULL OR customPoster = '');
+              AND (customPoster IS NULL OR customPoster = '')
+        `).run(todayIso);
 
+        this.db.exec(`
             UPDATE media_items
             SET number_of_seasons = (
                 SELECT COUNT(*) FROM tv_seasons WHERE tv_seasons.parentEntryId = media_items.entryId
+            ),
+            number_of_episodes = (
+                SELECT COALESCE(SUM(episode_count), 0) FROM tv_seasons WHERE tv_seasons.parentEntryId = media_items.entryId
             )
             WHERE media_type = 'tv'
               AND EXISTS (SELECT 1 FROM tv_seasons WHERE tv_seasons.parentEntryId = media_items.entryId)
@@ -646,6 +660,9 @@ class DatabaseService {
             return [];
         }
 
+        const todayIso = new Date().toISOString().split('T')[0];
+        const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+
         const regularSeasons = tmdbSeasons
             .filter(s => {
                 if (!s || !Number.isInteger(Number(s.season_number)) || Number(s.season_number) <= 0) {
@@ -654,22 +671,39 @@ class DatabaseService {
                 if (s.episode_count !== undefined && s.episode_count !== null && Number(s.episode_count) <= 0) {
                     return false;
                 }
+                const airDate = s.air_date;
+                if (airDate !== undefined) {
+                    if (airDate === null) {
+                        return false;
+                    }
+                    const trimmed = String(airDate).trim();
+                    if (trimmed && isoDateRe.test(trimmed) && trimmed > todayIso) {
+                        return false;
+                    }
+                    if (!trimmed && (s.tmdbSeasonId || s.id)) {
+                        return false;
+                    }
+                }
                 return true;
             })
             .sort((a, b) => Number(a.season_number) - Number(b.season_number));
 
         const syncTx = this.db.transaction((seasonsList) => {
-            // Remove any stale unreleased 0-episode TBA placeholders that have no user tracking data
+            // Remove any stale untouched unreleased seasons (0-episode TBA, future premiere, or TMDB null air_date)
             this.db.prepare(`
                 DELETE FROM tv_seasons
                 WHERE parentEntryId = ?
-                  AND (episode_count IS NULL OR episode_count <= 0)
+                  AND (
+                      (episode_count IS NULL OR episode_count <= 0)
+                      OR (air_date IS NOT NULL AND air_date != '' AND air_date > ?)
+                      OR (tmdbSeasonId IS NOT NULL AND (air_date IS NULL OR air_date = ''))
+                  )
                   AND watchStatus = 'not_watched'
                   AND (userRating IS NULL OR userRating = 0)
                   AND (startDate IS NULL OR startDate = '')
                   AND (finishDate IS NULL OR finishDate = '')
                   AND (customPoster IS NULL OR customPoster = '')
-            `).run(parentEntryId);
+            `).run(parentEntryId, todayIso);
 
             const existingRows = this.db
                 .prepare('SELECT seasonEntryId, season_number FROM tv_seasons WHERE parentEntryId = ?')

@@ -88,13 +88,18 @@ export class TvShowModel extends MediaModel {
 
     setSeasonsForShow(parentEntryId, seasons) {
         if (!parentEntryId) return;
+        const todayIso = new Date().toISOString().split('T')[0];
+        const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
         const normalized = (Array.isArray(seasons) ? seasons : [])
             .filter(s => {
                 if (!s || Number(s.season_number) <= 0) return false;
                 const isZeroEpTba = s.episode_count !== undefined && s.episode_count !== null && Number(s.episode_count) <= 0;
+                const trimmedAir = typeof s.air_date === 'string' ? s.air_date.trim() : '';
+                const isFutureAir = Boolean(trimmedAir && isoDateRe.test(trimmedAir) && trimmedAir > todayIso);
+                const isTmdbBlankAir = Boolean(s.tmdbSeasonId && (!trimmedAir));
                 const isUntouched = (!s.watchStatus || s.watchStatus === 'not_watched') &&
                     !Number(s.userRating) && !s.startDate && !s.finishDate && !s.customPoster;
-                return !(isZeroEpTba && isUntouched);
+                return !((isZeroEpTba || isFutureAir || isTmdbBlankAir) && isUntouched);
             })
             .sort((a, b) => Number(a.season_number) - Number(b.season_number));
         this.seasonsByShow.set(parentEntryId, normalized);

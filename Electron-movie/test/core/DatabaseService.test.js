@@ -719,12 +719,15 @@ describe('DatabaseService', () => {
             ], false);
             expect(afterRelease.map(s => s.season_number)).toEqual([1, 4]);
 
-            // Legacy 0-episode TBA row already in tv_seasons is pruned automatically by _migrateSchema()
+            // Legacy 0-episode TBA, future-dated, and null-date TMDB rows are pruned automatically by _migrateSchema()
             DatabaseService.db.prepare(`
-                INSERT INTO tv_seasons (seasonEntryId, parentEntryId, season_number, name, episode_count, watchStatus)
-                VALUES ('tv-kaiju-eg:s5', 'tv-kaiju-eg', 5, 'Season 5', 0, 'not_watched')
+                INSERT INTO tv_seasons (seasonEntryId, parentEntryId, tmdbSeasonId, season_number, name, air_date, episode_count, watchStatus)
+                VALUES
+                    ('tv-kaiju-eg:s5', 'tv-kaiju-eg', 500, 5, 'Season 5', NULL, 0, 'not_watched'),
+                    ('tv-kaiju-eg:s6', 'tv-kaiju-eg', 600, 6, 'Season 6', '2099-02-17', 8, 'not_watched'),
+                    ('tv-kaiju-eg:s7', 'tv-kaiju-eg', 700, 7, 'Season 7', NULL, 1, 'not_watched')
             `).run();
-            DatabaseService.db.prepare('UPDATE media_items SET number_of_seasons = 3 WHERE entryId = ?').run('tv-kaiju-eg');
+            DatabaseService.db.prepare('UPDATE media_items SET number_of_seasons = 5 WHERE entryId = ?').run('tv-kaiju-eg');
             DatabaseService._migrateSchema();
             expect(DatabaseService.getSeasonsByShow('tv-kaiju-eg').map(s => s.season_number)).toEqual([1, 4]);
             expect(DatabaseService.getMediaById('tv-kaiju-eg').number_of_seasons).toBe(2);
