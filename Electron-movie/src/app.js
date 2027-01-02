@@ -21,10 +21,16 @@ import * as ModalManager from './controller/ModalManager.js';
  */
 const getDOMElements = () => {
     return {
-        // Navigation tabs
+        // Navigation tabs & TV Updates modal
         mediaTabButtons: Array.from(document.querySelectorAll('.media-tab-btn')),
         tvNewsTabBadge: document.getElementById('tv-news-tab-badge'),
-        tvNewsBanner: document.getElementById('tv-news-banner'),
+        tvNewsBtn: document.getElementById('tv-news-btn'),
+        tvNewsBtnCount: document.getElementById('tv-news-btn-count'),
+        tvNewsModal: document.getElementById('tv-news-modal'),
+        tvNewsModalCount: document.getElementById('tv-news-modal-count'),
+        tvNewsDismissAllBtn: document.getElementById('tv-news-dismiss-all-btn'),
+        tvNewsCloseBtn: document.querySelector('.tv-news-close-btn'),
+        tvNewsModalBody: document.getElementById('tv-news-modal-body'),
 
         // Message boxes
         messageBox: document.getElementById('message-box'),

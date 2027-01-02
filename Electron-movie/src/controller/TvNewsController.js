@@ -1,14 +1,17 @@
 /**
  * TvNewsController - Coordinates loading persisted TV news, running the startup
- * background season refresh, rendering the TV tab badge + "What's New" banner,
- * and handling user interactions (open show, Move to Want to Watch, dismiss).
+ * background season refresh, rendering the TV tab badge + header Updates button,
+ * and handling TV Updates modal interactions (open show, + Want to Watch, dismiss).
  */
 
 import * as TvUpdateService from '../model/TvUpdateService.js';
 import * as TvNewsView from '../view/TvNewsView.js';
+import * as ModalManager from './ModalManager.js';
 import { showMessage } from '../view/UIHelpers.js';
 
-let tvNewsBanner = null;
+let tvNewsBtn = null;
+let tvNewsModal = null;
+let tvNewsCloseBtn = null;
 let getModel = () => null;
 let isTvTabActive = () => false;
 let onOpenShow = null;
@@ -24,7 +27,9 @@ let isChecking = false;
  * @param {Object} [hooks={}]
  */
 export const initTvNewsController = (elements = {}, hooks = {}) => {
-    tvNewsBanner = elements.tvNewsBanner || null;
+    tvNewsBtn = elements.tvNewsBtn || null;
+    tvNewsModal = elements.tvNewsModal || null;
+    tvNewsCloseBtn = elements.tvNewsCloseBtn || null;
     getModel = hooks.getModel || (() => null);
     isTvTabActive = hooks.isTvTabActive || (() => false);
     onOpenShow = hooks.onOpenShow || null;
@@ -40,15 +45,29 @@ export const initTvNewsController = (elements = {}, hooks = {}) => {
  */
 export const getUnreadNews = () => unreadNews;
 
+const getShowLookup = () => {
+    const model = getModel();
+    return (id) => (model ? model.findByEntryId(id) : null);
+};
+
 /**
- * Re-renders the TV tab unread badge and (when on the TV tab) the "What's New" banner.
+ * Re-renders the TV tab badge, header Updates button visibility, and (if open)
+ * the TV Updates modal contents.
  */
 export const render = () => {
-    const model = getModel();
-    TvNewsView.renderNewsBanner(unreadNews, {
-        isTvTabActive: Boolean(isTvTabActive()),
-        getShowById: (id) => (model ? model.findByEntryId(id) : null)
-    });
+    TvNewsView.renderIndicators(unreadNews.length, Boolean(isTvTabActive()));
+    if (TvNewsView.isNewsModalVisible()) {
+        TvNewsView.renderNewsModal(unreadNews, { getShowById: getShowLookup() });
+    }
+};
+
+/**
+ * Opens the TV Updates modal via ModalManager with the current unread list.
+ */
+export const openModal = () => {
+    if (TvNewsView.isNewsModalVisible()) return;
+    TvNewsView.renderNewsModal(unreadNews, { getShowById: getShowLookup() });
+    ModalManager.push('tvNews');
 };
 
 /**
@@ -74,6 +93,7 @@ export const loadUnreadNews = async () => {
 
 /**
  * Dismisses a single news item in SQLite and updates the UI.
+ * Auto-closes the TV Updates modal when the last item is dismissed.
  * @param {string} newsId
  */
 export const dismissOne = async (newsId) => {
@@ -86,11 +106,14 @@ export const dismissOne = async (newsId) => {
         console.warn('Failed to dismiss TV news item:', err);
     }
     unreadNews = unreadNews.filter(item => item.newsId !== newsId);
+    if (unreadNews.length === 0 && ModalManager.getActiveModal() === 'tvNews') {
+        ModalManager.pop();
+    }
     render();
 };
 
 /**
- * Dismisses all unread TV news items in SQLite and hides the banner + badge.
+ * Dismisses all unread TV news items in SQLite, closes the modal, and hides indicators.
  */
 export const dismissAll = async () => {
     try {
@@ -101,11 +124,14 @@ export const dismissAll = async () => {
         console.warn('Failed to dismiss all TV news:', err);
     }
     unreadNews = [];
+    if (ModalManager.getActiveModal() === 'tvNews') {
+        ModalManager.pop();
+    }
     render();
 };
 
 /**
- * Moves a show to 'want_to_watch' directly from a "Season Released" news row and dismisses that item.
+ * Moves a show to 'want_to_watch' directly from an "Out Now" row and dismisses that item.
  * @param {string} entryId
  * @param {string} newsId
  */
@@ -163,12 +189,33 @@ export const startBackgroundCheck = async (options = {}) => {
 };
 
 /**
- * Wires delegated click listeners on the "What's New" banner.
+ * Wires click listeners for the header Updates button and TV Updates modal.
  */
 export const setupEventListeners = () => {
-    if (!tvNewsBanner) return;
+    if (tvNewsBtn) {
+        tvNewsBtn.addEventListener('click', () => {
+            openModal();
+        });
+    }
 
-    tvNewsBanner.addEventListener('click', async (event) => {
+    if (tvNewsCloseBtn) {
+        const closeIfActive = () => {
+            if (ModalManager.getActiveModal() === 'tvNews') {
+                ModalManager.pop();
+            }
+        };
+        tvNewsCloseBtn.addEventListener('click', closeIfActive);
+        tvNewsCloseBtn.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                closeIfActive();
+            }
+        });
+    }
+
+    if (!tvNewsModal) return;
+
+    tvNewsModal.addEventListener('click', async (event) => {
         const dismissAllBtn = event.target.closest('.tv-news-dismiss-all-btn');
         if (dismissAllBtn) {
             event.stopPropagation();
@@ -190,9 +237,9 @@ export const setupEventListeners = () => {
             return;
         }
 
-        const openBtn = event.target.closest('.tv-news-open-btn');
-        if (openBtn && typeof onOpenShow === 'function') {
-            onOpenShow(openBtn.dataset.entryId);
+        const openTrigger = event.target.closest('.tv-news-open-btn, .tv-news-poster-trigger');
+        if (openTrigger && typeof onOpenShow === 'function') {
+            onOpenShow(openTrigger.dataset.entryId);
         }
     });
 };

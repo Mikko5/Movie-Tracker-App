@@ -45,6 +45,12 @@ jest.mock('../../src/view/SeasonListView.js', () => ({
     isSeasonDetailsModalVisible: jest.fn(() => false)
 }));
 
+jest.mock('../../src/view/TvNewsView.js', () => ({
+    openNewsModal: jest.fn(),
+    closeNewsModal: jest.fn(),
+    isNewsModalVisible: jest.fn(() => false)
+}));
+
 jest.mock('../../src/view/UIHelpers.js', () => ({
     showMessage: jest.fn(),
     showDetailsModalMessage: jest.fn(),

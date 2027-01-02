@@ -45,6 +45,14 @@
                 </nav>
             </div>
             <div class="header-actions">
+                <button type="button" id="tv-news-btn" class="tv-updates-header-btn" style="display: none;" aria-label="TV Show Updates">
+                    <svg class="tv-updates-bell-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    <span>Updates</span>
+                    <span id="tv-news-btn-count" class="tv-updates-btn-count"></span>
+                </button>
                 <button id="settings-btn">Settings</button>
                 <button id="open-search-btn">Search</button>
             </div>
@@ -64,9 +72,6 @@
                 </ul>
             </div>
         </div>
-
-        <!-- TV Show "What's New" Season Updates Banner -->
-        <section id="tv-news-banner" class="tv-news-banner" style="display: none;" aria-label="TV Show Updates"></section>
 
         <!-- TV Show 1-Click Status Pills -->
         <div id="tv-status-pills" class="status-pills" style="display: none;" role="group" aria-label="TV Show Status Filter">
@@ -201,6 +206,29 @@
                     <button type="submit" id="save-btn">Add to List</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- TV Show Updates Modal -->
+    <div id="tv-news-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="tv-news-modal-title">
+        <div class="modal-content tv-news-modal-content">
+            <div class="tv-news-modal-header">
+                <div class="tv-news-modal-title-wrap">
+                    <span class="tv-news-modal-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                        </svg>
+                    </span>
+                    <h2 id="tv-news-modal-title">TV Updates</h2>
+                    <span id="tv-news-modal-count" class="tv-news-count"></span>
+                </div>
+                <div class="tv-news-modal-header-actions">
+                    <button type="button" id="tv-news-dismiss-all-btn" class="tv-news-dismiss-all-btn">Dismiss all</button>
+                    <span class="close-btn tv-news-close-btn" role="button" tabindex="0" aria-label="Close TV Updates">&times;</span>
+                </div>
+            </div>
+            <div id="tv-news-modal-body" class="tv-news-modal-body"></div>
         </div>
     </div>
 

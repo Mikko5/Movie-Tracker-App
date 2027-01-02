@@ -7,6 +7,7 @@
 import * as ApiService from '../model/ApiService.js';
 import * as ModalView from '../view/ModalView.js';
 import * as SeasonListView from '../view/SeasonListView.js';
+import * as TvNewsView from '../view/TvNewsView.js';
 import * as PosterGridView from '../view/PosterGridView.js';
 import { initCustomRatingDropdown } from '../view/UIHelpers.js';
 import { movieController } from './MovieController.js';
@@ -128,6 +129,12 @@ const registerModals = () => {
         isVisible: () => ModalView.isDetailsModalVisible()
     });
 
+    ModalManager.register('tvNews', {
+        open: () => TvNewsView.openNewsModal(),
+        close: () => TvNewsView.closeNewsModal(),
+        isVisible: () => TvNewsView.isNewsModalVisible()
+    });
+
     ModalManager.register('info', {
         open: (item) => {
             const composite = item && item.media_type === 'tv'
@@ -220,6 +227,7 @@ const handleWindowClick = (event) => {
         if (
             ModalView.isDetailsModalVisible() ||
             SeasonListView.isSeasonDetailsModalVisible() ||
+            TvNewsView.isNewsModalVisible() ||
             ModalView.isInfoModalVisible() ||
             ModalView.isDeleteConfirmModalVisible() ||
             ModalView.isSettingsModalVisible() ||

@@ -7,7 +7,7 @@ const DatabaseService = require('../../src/core/DatabaseService');
 
 async function runTests() {
     console.log('\n==============================================================');
-    console.log('RUNNING PLAYWRIGHT TV STARTUP REFRESH & WHAT\'S NEW E2E TESTS');
+    console.log('RUNNING PLAYWRIGHT TV STARTUP REFRESH & TV UPDATES MODAL E2E');
     console.log('==============================================================\n');
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'movie-tracker-tv-news-e2e-'));
@@ -252,12 +252,13 @@ async function runTests() {
         const htmlPath = 'file:///' + path.resolve(__dirname, '../../src/view/templates/movielist.html').replace(/\\/g, '/');
         await page.goto(htmlPath);
 
-        // 1. While on Movies tab, wait for background check to finish -> TV Shows tab badge shows "3", banner stays hidden
+        // 1. While on Movies tab, wait for background check -> TV Shows tab badge shows "3", header Updates button stays hidden
         await page.waitForFunction(() => {
             const badge = document.getElementById('tv-news-tab-badge');
             return badge && badge.style.display !== 'none' && badge.textContent === '3';
         }, { timeout: 8000 });
-        assert.strictEqual(await page.locator('#tv-news-banner').isVisible(), false);
+        assert.strictEqual(await page.locator('#tv-news-btn').isVisible(), false, 'Header Updates button must stay hidden on Movies tab');
+        assert.strictEqual(await page.locator('#tv-news-modal').isVisible(), false);
 
         // Verify skipped shows were NEVER requested from TMDB
         assert.strictEqual(requestedTmdbUrls.some(u => u.includes('/tv/83867')), false, 'Premiered Want to Watch show must be skipped');
@@ -266,32 +267,50 @@ async function runTests() {
         // Verify baseline show (Severance) synced silently: has S2 in DB & tmdbStatus set, 0 news emitted
         assert.strictEqual(DatabaseService.getMediaById('news-baseline').tmdbStatus, 'Returning Series');
         assert.strictEqual(DatabaseService.getSeasonsByShow('news-baseline').length, 2);
-        console.log('✅ TEST 1 PASS: TV tab badge shows 3 on Movies tab; skipped Ended/Paused/premiered WTW & ran silent baseline');
+        console.log('✅ TEST 1 PASS: TV tab badge shows 3 on Movies tab; header Updates button hidden; skipped Ended/Paused/premiered WTW & ran silent baseline');
 
-        // 2. Switch to TV Shows tab -> "What's New" banner displays exact 3 items
+        // 2. Switch to TV Shows tab -> header Updates button appears with count 3; clicking opens grouped modal with mini posters
         await page.click('.media-tab-btn[data-tab="tv"]');
-        await page.waitForSelector('#tv-news-banner .tv-news-item', { state: 'visible' });
-        const messages = await page.locator('#tv-news-banner .tv-news-open-btn').allTextContents();
-        assert.ok(messages.includes('INVINCIBLE — Season 5 is out now!'), `Missing Invincible release in ${JSON.stringify(messages)}`);
-        assert.ok(messages.includes('Silo — Season 5 announced (releases 08-07-2099)'), `Missing Silo announcement in ${JSON.stringify(messages)}`);
-        assert.ok(messages.includes('SPY x FAMILY — Season 4 releases on 05-10-2099'), `Missing SPY x FAMILY date in ${JSON.stringify(messages)}`);
-        console.log('✅ TEST 2 PASS: What\'s New banner displays all 3 expected items with clear formatted dates');
+        await page.waitForSelector('#tv-news-btn', { state: 'visible' });
+        assert.strictEqual(await page.textContent('#tv-news-btn-count'), '3');
 
-        // 3. Click Silo news item -> opens Silo Info modal directly (even while Watching filter is active) without dismissing item
-        await page.click('#tv-news-banner .tv-news-open-btn[data-entry-id="news-silo"]');
+        await page.click('#tv-news-btn');
+        await page.waitForSelector('#tv-news-modal', { state: 'visible' });
+
+        assert.strictEqual(await page.locator('#tv-news-modal .tv-news-group--released .tv-news-row').count(), 1);
+        assert.strictEqual(await page.locator('#tv-news-modal .tv-news-group--upcoming .tv-news-row').count(), 2);
+        assert.strictEqual(await page.locator('#tv-news-modal .tv-news-poster').count(), 3);
+
+        const titles = await page.locator('#tv-news-modal .tv-news-open-btn').allTextContents();
+        assert.deepStrictEqual(titles.sort(), ['INVINCIBLE', 'SPY x FAMILY', 'Silo']);
+
+        const subtitles = await page.locator('#tv-news-modal .tv-news-subtitle').allTextContents();
+        assert.ok(subtitles.some(s => s.startsWith('Season 5 is out now')), `Missing Invincible subtitle in ${JSON.stringify(subtitles)}`);
+        assert.ok(subtitles.includes('Season 5 · Releases 08-07-2099'), `Missing Silo subtitle in ${JSON.stringify(subtitles)}`);
+        assert.ok(subtitles.includes('Season 4 · Releases 05-10-2099'), `Missing SPY x FAMILY subtitle in ${JSON.stringify(subtitles)}`);
+
+        const tags = await page.locator('#tv-news-modal .tv-news-tag').allTextContents();
+        assert.deepStrictEqual(tags.sort(), ['Announced', 'Release Date']);
+        console.log('✅ TEST 2 PASS: Header Updates button opens grouped TV Updates modal with Out Now & Upcoming sections and mini posters');
+
+        // 3. Click Silo inside TV Updates modal -> opens Silo Info modal stacked on top; Escape returns to TV Updates modal without dismissing
+        await page.click('#tv-news-modal .tv-news-open-btn[data-entry-id="news-silo"]');
         await page.waitForSelector('#movie-info-modal', { state: 'visible' });
         assert.strictEqual(await page.textContent('#info-modal-title'), 'Silo');
         await page.keyboard.press('Escape');
         await page.waitForSelector('#movie-info-modal', { state: 'hidden' });
-        assert.strictEqual(await page.locator('#tv-news-banner .tv-news-item').count(), 3);
-        console.log('✅ TEST 3 PASS: Clicking a news item opens that show\'s Info modal without auto-dismissing');
+        assert.strictEqual(await page.locator('#tv-news-modal').isVisible(), true, 'TV Updates modal should remain open after closing stacked Info modal');
+        assert.strictEqual(await page.locator('#tv-news-modal .tv-news-row').count(), 3);
+        console.log('✅ TEST 3 PASS: Clicking a show stacks Info modal on top and Escape returns cleanly to TV Updates modal');
 
-        // 4. Click "Move to Want to Watch" on INVINCIBLE -> updates DB status, dismisses item, badge becomes 2
-        await page.click('#tv-news-banner .tv-news-action-btn[data-entry-id="news-inv"]');
-        await page.waitForFunction(() => document.querySelectorAll('#tv-news-banner .tv-news-item').length === 2);
+        // 4. Click "+ Want to Watch" on INVINCIBLE -> updates DB status, dismisses item, removes Out Now section, count becomes 2
+        await page.click('#tv-news-modal .tv-news-action-btn[data-entry-id="news-inv"]');
+        await page.waitForFunction(() => document.querySelectorAll('#tv-news-modal .tv-news-row').length === 2);
         assert.strictEqual(DatabaseService.getMediaById('news-inv').watchStatus, 'want_to_watch');
+        assert.strictEqual(await page.locator('#tv-news-modal .tv-news-group--released').count(), 0);
+        assert.strictEqual(await page.textContent('#tv-news-btn-count'), '2');
         assert.strictEqual(await page.textContent('#tv-news-tab-badge'), '2');
-        console.log('✅ TEST 4 PASS: 1-click "Move to Want to Watch" updated show status and dismissed that news item');
+        console.log('✅ TEST 4 PASS: 1-click "+ Want to Watch" updated show status, dismissed item, and updated counts');
 
         // 5. Reload app -> remaining 2 unread news items persist in SQLite AND 12h cooldown avoids re-fetching TMDB!
         const requestCountBeforeReload = requestedTmdbUrls.length;
@@ -304,18 +323,21 @@ async function runTests() {
         assert.strictEqual(requestedTmdbUrls.length, requestCountBeforeReload, '12h cooldown should prevent re-fetching TMDB on immediate reload');
         console.log('✅ TEST 5 PASS: Unread news persisted across restart and 12h cooldown skipped redundant TMDB requests');
 
-        // 6. Switch to TV Shows tab & click "Dismiss all" -> hides banner & badge, persists across reload
+        // 6. Switch to TV Shows tab, open TV Updates modal & click "Dismiss all" -> closes modal and completely hides header Updates button + tab badge
         await page.click('.media-tab-btn[data-tab="tv"]');
-        await page.waitForSelector('#tv-news-banner .tv-news-dismiss-all-btn', { state: 'visible' });
-        await page.click('#tv-news-banner .tv-news-dismiss-all-btn');
-        await page.waitForSelector('#tv-news-banner', { state: 'hidden' });
+        await page.waitForSelector('#tv-news-btn', { state: 'visible' });
+        await page.click('#tv-news-btn');
+        await page.waitForSelector('#tv-news-dismiss-all-btn', { state: 'visible' });
+        await page.click('#tv-news-dismiss-all-btn');
+        await page.waitForSelector('#tv-news-modal', { state: 'hidden' });
+        assert.strictEqual(await page.locator('#tv-news-btn').isVisible(), false, 'Header Updates button must disappear when 0 updates remain');
         assert.strictEqual(await page.locator('#tv-news-tab-badge').isVisible(), false);
         assert.strictEqual(DatabaseService.getTvNews().length, 0);
         assert.strictEqual(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
-        console.log('✅ TEST 6 PASS: Dismiss all cleared SQLite tv_news and hid banner + tab badge cleanly');
+        console.log('✅ TEST 6 PASS: Dismiss all cleared SQLite tv_news, auto-closed modal, and hid header Updates button + tab badge');
 
         console.log('\n==============================================================');
-        console.log('ALL PLAYWRIGHT TV STARTUP REFRESH & WHAT\'S NEW E2E TESTS PASSED');
+        console.log('ALL PLAYWRIGHT TV STARTUP REFRESH & TV UPDATES MODAL E2E PASSED');
         console.log('==============================================================\n');
     } finally {
         await browser.close();
